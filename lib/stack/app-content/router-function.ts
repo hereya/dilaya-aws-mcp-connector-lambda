@@ -57,12 +57,17 @@ async function handler(event) {
   // hit or for any path of a static-mode site, so a gate placed there stops
   // exactly the orgs whose sites are CHEAPEST to keep serving. Before the
   // redirect branch too: a stopped site does not forward visitors either.
-  // 503, not 403: both causes are temporary, and 503 tells a search engine
-  // "temporarily unavailable" instead of "gone". Pages in router-stop-pages.ts.
+  // 429, not 403 and no longer 503 (t_edge_alarm_suspended_503, 29/11/2026):
+  // both causes are temporary, and a search engine treats 429 like 503
+  // ("come back later", crawl slowed, page kept) where any other 4xx reads as
+  // "gone". But 503 is a 5xx: a paused org whose site still had visitors fired
+  // AppContentEdge5xxAlarm (29/11, 9 x 503 on one site = 10.9 % of a quiet
+  // Sunday's traffic) for a refusal we INTEND. 429 keeps Retry-After and leaves
+  // the 5xx rate to real failures. Pages in router-stop-pages.ts.
   if (e.x) {
     return {
-      statusCode: 503,
-      statusDescription: 'Service Unavailable',
+      statusCode: 429,
+      statusDescription: 'Too Many Requests',
       headers: {
         'content-type': { value: 'text/html; charset=utf-8' },
         'cache-control': { value: 'no-store' },

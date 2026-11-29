@@ -172,7 +172,7 @@ describe("apphost router — login gate", () => {
 
   it("a stopped site stops BEFORE it asks anyone to log in", async () => {
     const { handler } = makeHandler(entry({ x: 1 }));
-    expect((await handler(req(HOST, "/"))).statusCode).toBe(503);
+    expect((await handler(req(HOST, "/"))).statusCode).toBe(429);
   });
 
   it("a canonical redirect wins over the gate (the target host will gate)", async () => {
