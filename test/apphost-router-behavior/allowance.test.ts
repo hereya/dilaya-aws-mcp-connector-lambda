@@ -13,7 +13,7 @@ describe("apphost router", () => {
       [HOST]: JSON.stringify({ o: ORG, a: "shop", x: 2 }),
     });
     const out = await handler(req(HOST, "/"));
-    expect(out.statusCode).toBe(503);
+    expect(out.statusCode).toBe(429);
     expect(out.body).toContain("plafond mensuel");
     // The two causes have different ways out: telling someone over their
     // allowance that their SUBSCRIPTION is paused sends them to a payment page
@@ -27,7 +27,7 @@ describe("apphost router", () => {
       [HOST]: JSON.stringify({ o: ORG, a: "shop", p: ["/"], x: 2 }),
     });
     const out = await handler(req(HOST, "/index.html"));
-    expect(out.statusCode).toBe(503);
+    expect(out.statusCode).toBe(429);
     expect(out.body).toContain("plafond mensuel");
   });
 
@@ -36,7 +36,7 @@ describe("apphost router", () => {
       [HOST]: JSON.stringify({ o: ORG, a: "shop", r: "www.acme.com", x: 2 }),
     });
     const out = await handler(req(HOST, "/"));
-    expect(out.statusCode).toBe(503);
+    expect(out.statusCode).toBe(429);
   });
 
   it("x = 1 still serves the PAUSE page, not the allowance page", async () => {
@@ -76,6 +76,6 @@ describe("apphost router", () => {
     const { handler } = makeHandler({
       [HOST]: JSON.stringify({ o: ORG, a: "shop", x: 1 }),
     });
-    expect((await handler(req(HOST, "/static/app.css"))).statusCode).toBe(503);
+    expect((await handler(req(HOST, "/static/app.css"))).statusCode).toBe(429);
   });
 });

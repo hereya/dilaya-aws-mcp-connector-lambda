@@ -27,8 +27,11 @@ describe("apphost router", () => {
       [HOST]: JSON.stringify({ o: ORG, a: "shop", x: 1 }),
     });
     const out = await handler(req(HOST, "/"));
-    expect(out.statusCode).toBe(503);
+    expect(out.statusCode).toBe(429);
     expect(out.headers["cache-control"].value).toBe("no-store");
+    // 429, never a 5xx: an intended refusal must not feed AppContentEdge5xxAlarm
+    // (29/11, a paused org paged it), and Retry-After keeps it "temporary" for crawlers.
+    expect(out.headers["retry-after"].value).toBe("3600");
     expect(out.body).toContain("en pause");
     // Whatever else it did, it did not route the request onward.
     expect(out.uri).toBeUndefined();
@@ -42,7 +45,7 @@ describe("apphost router", () => {
       [HOST]: JSON.stringify({ o: ORG, a: "shop", p: ["/"], x: 1 }),
     });
     const out = await handler(req(HOST, "/about"));
-    expect(out.statusCode).toBe(503);
+    expect(out.statusCode).toBe(429);
     expect(cf.lastOrigin).toBeUndefined();
   });
 
@@ -51,6 +54,6 @@ describe("apphost router", () => {
     const { handler } = makeHandler({
       [HOST]: JSON.stringify({ o: ORG, a: "shop", r: "www.acme.com", x: 1 }),
     });
-    expect((await handler(req(HOST, "/"))).statusCode).toBe(503);
+    expect((await handler(req(HOST, "/"))).statusCode).toBe(429);
   });
 });

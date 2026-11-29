@@ -58,7 +58,7 @@ describe("apphost router: the region of the org (g)", () => {
 
   it("a paused Montréal site still answers the pause page (the stop flag comes first)", async () => {
     const { handler } = makeHandler({ [HOST]: caEntry({ x: 1 }) }, ENV);
-    expect((await handler(req(HOST, "/"))).statusCode).toBe(503);
+    expect((await handler(req(HOST, "/"))).statusCode).toBe(429);
   });
 
   it("without the parameter the shipped function is exactly what it was", () => {
