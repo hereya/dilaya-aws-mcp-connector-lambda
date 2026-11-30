@@ -201,12 +201,9 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createFilesDomain(this, ctx);
     consumeFilesPublicHost(this, ctx); // a secondary pod on the primary's files host; inert without filesPublicHost
 
-    // After it for the same reason: a schedule rule and a resource policy, no
-    // role statement, no env var — nothing above can be re-ordered by it.
-    createSweepTick(this, ctx);
+    createSweepTick(this, ctx); // after it, same reason: a rule + a resource policy, no role statement, no env var
 
-    // Région Canada P1 (region-router/config.ts), last for the same reason:
-    // inert when absent; when on, new resources, outputs and one env var.
+    // Région Canada P1 (region-router/config.ts), last for the same reason: inert when absent; when on, new resources, outputs and one env var.
     applyPodTrust(this, ctx);
     createRegionRouter(this, ctx);
 
