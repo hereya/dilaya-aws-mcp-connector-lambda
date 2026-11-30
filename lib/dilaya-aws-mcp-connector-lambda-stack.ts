@@ -217,6 +217,6 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createEdgeAlarms(this, ctx); // after every distribution; new resources only (alarms/edge.ts)
     createDevAgentWorker(this, ctx); // after the WIF key; inert unless devAgentWorker=true (then +1 connector statement)
     createAppUiFrame(this, ctx); // last: inert unless appUiFrame=true (then new resources, one bucket statement, one env var)
-    grantConnectorAppLlmBedrock(this, ctx); // last: inert unless appLlmBedrockOrgs (then one env var, two connector statements)
+    grantConnectorAppLlmBedrock(this, ctx); // last: on an EU pod two connector statements (Bedrock Haiku); appLlmProvider=openai adds one env var
   }
 }

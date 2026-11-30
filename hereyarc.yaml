@@ -149,9 +149,9 @@ parameters:
     description: "Comma-separated organization ids (UUIDs), or \"*\" for every organization (alone or within the list), whose integrated dev agent calls the model on AWS Bedrock through the EU cross-region inference profiles (eu.anthropic.claude-haiku-5-5 / eu.anthropic.claude-sonnet-5-5) instead of the Claude API. Only with devAgentWorker=true: the worker gets it as DEV_AGENT_BEDROCK_ORGS and its role gains bedrock:InvokeModel on those two profiles (stack account+region) and on the underlying foundation models in the EU regions the profiles route to, only through the profiles. Absent or empty → nothing changes (no env var, no statement). A malformed list, or a non-EU stack region, fails the synth."
     mandatory: false
     default: ""
-  # The apps' LLM gateway (llm.complete) on AWS Bedrock EU (lib/stack/app-llm-bedrock.ts). Empty by default.
-  appLlmBedrockOrgs:
-    description: "Comma-separated organization ids (UUIDs), or \"*\" for every organization (alone or within the list), whose apps' LLM calls (the connector's app gateway, llm.complete) are answered by Claude Haiku on AWS Bedrock through the EU cross-region inference profile eu.anthropic.claude-haiku-5-5. The CONNECTOR function gets it as APP_LLM_BEDROCK_ORGS and its role gains bedrock:InvokeModel on that profile (stack account+region) and on the underlying foundation model in the EU regions the profile routes to, only through the profile. Independent of devAgentWorker. Absent or empty → nothing changes (no env var, no statement). A malformed list, or a non-EU stack region, fails the synth."
+  # The apps' LLM gateway (llm.complete) on AWS Bedrock EU (lib/stack/app-llm-bedrock.ts): ON by default on EU pods.
+  appLlmProvider:
+    description: "The apps' LLM gateway (the connector's llm.complete) is answered by Claude Haiku on AWS Bedrock through the EU cross-region inference profile eu.anthropic.claude-haiku-5-5 for every organization of a pod in an EU region: there the CONNECTOR role always gains bedrock:InvokeModel on that profile (stack account+region) and on the underlying foundation model in the EU regions the profile routes to, only through the profile. Outside the EU nothing is granted. This param is the rollback switch: \"openai\" sets APP_LLM_PROVIDER=openai on the connector (it then answers on its previous provider). Absent, empty or \"bedrock\" → no env var. Any other value fails the synth."
     mandatory: false
     default: ""
   devAgentSandboxOrgs:
