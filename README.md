@@ -676,12 +676,14 @@ on the Telegram relay like the others. Outputs: `DevAgentQueueUrl`, `DevAgentQue
 ## The dev agent on Bedrock EU: `devAgentBedrockOrgs` (empty by default)
 
 `devAgentBedrockOrgs` (`lib/stack/dev-agent-bedrock.ts`) is a comma-separated list of organization ids
-(UUIDs) whose integrated dev agent calls the model on AWS Bedrock through the EU cross-region inference
+(UUIDs) — or `*`, every organization (alone or within the list, passed verbatim) — whose integrated dev agent calls the model on AWS Bedrock through the EU cross-region inference
 profiles `eu.anthropic.claude-haiku-5-5` / `eu.anthropic.claude-sonnet-5-5`. Only with `devAgentWorker=true`:
 the worker gets `DEV_AGENT_BEDROCK_ORGS`, and its role gains `bedrock:InvokeModel` on those two profiles
 (stack account + region) and on the underlying foundation models in the EU regions the profiles route to,
 conditioned on `bedrock:InferenceProfileArn` (the models cannot be called directly). Absent / empty →
 nothing changes, template byte-identical. A malformed list or a non-EU stack region fails the synth.
+The grant is not scoped per org (one worker role serves every listed org), so `*` yields the same two
+statements as a list of ids.
 
 ## The App UI sandbox origin: `appUiFrame` (off by default)
 
@@ -800,7 +802,8 @@ npm run build   # tsc (typecheck; the .js it emits is not shipped)
 ## The dev agent's sandbox computer: `devAgentSandboxOrgs` (empty by default)
 
 `devAgentSandboxOrgs` (`lib/stack/dev-agent-sandbox.ts`) is a comma-separated list of organization
-ids (UUIDs) whose integrated dev agent may use an isolated computer to build, test and check that
+ids (UUIDs) — or `*`, every organization (alone or within the list, passed verbatim; nothing is
+scoped per org, so `*` creates the same resources as a list) — whose integrated dev agent may use an isolated computer to build, test and check that
 a page renders. Empty → nothing is created. When set (with `devAgentWorker=true`):
 
 - an `AWS::Lambda::MicrovmImage` is built by the service from `lib/sandbox-image/` (zipped as a

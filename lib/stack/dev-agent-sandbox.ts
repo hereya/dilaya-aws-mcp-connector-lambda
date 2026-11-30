@@ -5,6 +5,7 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3assets from "aws-cdk-lib/aws-s3-assets";
 import * as crypto from "crypto";
 import * as path from "path";
+import { parseOrgList } from "./org-list";
 
 /**
  * The integrated dev agent's SANDBOX computer (POC): a Lambda MicroVMs image — Node 22 + npm +
@@ -12,7 +13,7 @@ import * as path from "path";
  * WORKER runs one MicroVM of per agent session, for the organizations in `devAgentSandboxOrgs`.
  *
  *   devAgentSandboxOrgs absent or "" → NOTHING changes: no image, no role, no env, no statement.
- *   a comma-separated list of org ids (UUIDs) →
+ *   a comma-separated list of org ids (UUIDs) and/or "*" (every org) →
  *     - an AWS::Lambda::MicrovmImage built by the service from the zipped directory (a CDK
  *       asset), with a build role (read that one asset, write its logs) and an execution
  *       role (logs ONLY: the code run inside is the agent's, it gets no AWS access);
@@ -22,6 +23,9 @@ import * as path from "path";
  *       role to Lambda — nothing else;
  *     - nothing changes on the connector function.
  *   anything else fails the synth (a typo must not deploy as "off").
+ *
+ * Nothing here is scoped per org (one image, one worker role for every listed org; the connector
+ * decides who may use it), so "*" produces exactly the same resources as a list of ids.
  *
  * Only meaningful with the worker on (devAgentWorker=true). The image build happens during the
  * deploy: a broken image fails (and rolls back) the stack update instead of shipping silently.
@@ -35,14 +39,8 @@ export const SANDBOX_MEMORY_MIB = 4096;
 export const SANDBOX_HOOK_PORT = 9000;
 export const SANDBOX_IMAGE_DIR = path.join(__dirname, "..", "sandbox-image");
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export function sandboxOrgs(): string[] {
-  const raw = process.env[SANDBOX_PARAM];
-  if (raw === undefined || raw.trim() === "") return [];
-  const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
-  if (ids.length === 0 || ids.some((id) => !UUID.test(id))) throw new Error(`${SANDBOX_PARAM}: expected comma-separated org ids (UUIDs)`);
-  return ids;
+  return parseOrgList(SANDBOX_PARAM);
 }
 
 /** A MicroVM image name (^[a-zA-Z0-9-_]{1,64}$), stable per stack. */
