@@ -91,7 +91,19 @@ test("the VM roles trust Lambda for THIS account and image only", () => {
 });
 
 test("a malformed list fails the synth", () => {
-  expect(() => synth({ devAgentWorker: "true", devAgentSandboxOrgs: "acme" })).toThrow(/devAgentSandboxOrgs/);
+  for (const bad of ["acme", "**", `${ORG_A},all`, `${ORG_A}*`]) {
+    expect(() => synth({ devAgentWorker: "true", devAgentSandboxOrgs: bad })).toThrow(/devAgentSandboxOrgs/);
+  }
+});
+
+test("\"*\" (alone or in the list) passes verbatim and creates the SAME resources as a list of ids", () => {
+  const strip = (t: Template) => JSON.stringify(t.toJSON()).replace(/"DEV_AGENT_SANDBOX_ORGS":"[^"]*"/, "");
+  const ids = synth({ devAgentWorker: "true", devAgentSandboxOrgs: ORG_A });
+  for (const value of ["*", `${ORG_A}, *`]) {
+    const t = synth({ devAgentWorker: "true", devAgentSandboxOrgs: value });
+    expect(worker(t).Properties.Environment.Variables.DEV_AGENT_SANDBOX_ORGS).toBe(value.split(",").map((s) => s.trim()).join(","));
+    expect(strip(t)).toBe(strip(ids));
+  }
 });
 
 test("image name: valid charset, ≤ 64, stable", () => {

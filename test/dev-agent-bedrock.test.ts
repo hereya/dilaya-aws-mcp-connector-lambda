@@ -71,7 +71,19 @@ describe("dev agent on Bedrock EU", () => {
     expect(s[1].Condition).toEqual({ StringLike: { "bedrock:InferenceProfileArn": profiles } });
   });
 
+  it("\"*\" (alone or in the list) passes verbatim and yields the SAME statements as a list of ids", () => {
+    const ids = bedrock(synth({ devAgentWorker: "true", devAgentBedrockOrgs: ORG_A }));
+    for (const value of ["*", ` *, ${ORG_A} `]) {
+      const t = synth({ devAgentWorker: "true", devAgentBedrockOrgs: value });
+      expect(worker(t)[1].Properties.Environment.Variables.DEV_AGENT_BEDROCK_ORGS).toBe(value.split(",").map((s) => s.trim()).join(","));
+      expect(bedrock(t)).toEqual(ids);
+    }
+  });
+
   it("refuses a malformed list and a non-EU region", () => {
+    for (const bad of ["**", "all", `${ORG_A},acme*`, `*${ORG_A}`]) {
+      expect(() => synth({ devAgentWorker: "true", devAgentBedrockOrgs: bad })).toThrow(/devAgentBedrockOrgs/);
+    }
     expect(() => synth({ devAgentWorker: "true", devAgentBedrockOrgs: "not-an-id" })).toThrow(/devAgentBedrockOrgs/);
     expect(() =>
       synth(
