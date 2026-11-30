@@ -64,6 +64,7 @@ import { createWifSigning } from "./stack/wif-signing";
 import { createDevAgentWorker } from "./stack/dev-agent-worker";
 import { createEdgeAlarms } from "./stack/alarms/edge";
 import { createAppUiFrame } from "./stack/app-ui-frame";
+import { grantConnectorAppLlmBedrock } from "./stack/app-llm-bedrock";
 
 /**
  * The connector's deploy stack, as an ordered list of build steps.
@@ -216,5 +217,6 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createEdgeAlarms(this, ctx); // after every distribution; new resources only (alarms/edge.ts)
     createDevAgentWorker(this, ctx); // after the WIF key; inert unless devAgentWorker=true (then +1 connector statement)
     createAppUiFrame(this, ctx); // last: inert unless appUiFrame=true (then new resources, one bucket statement, one env var)
+    grantConnectorAppLlmBedrock(this, ctx); // last: inert unless appLlmBedrockOrgs (then one env var, two connector statements)
   }
 }
