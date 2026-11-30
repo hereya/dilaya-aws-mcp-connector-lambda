@@ -36,7 +36,10 @@ function synth(env: Record<string, string>, region = "eu-west-1"): Template {
 const fns = (t: Template): Record<string, any> => t.findResources("AWS::Lambda::Function");
 const worker = (t: Template): [string, any] => Object.entries(fns(t)).find(([, f]) => f.Properties.Handler === "dev-agent-handler.handler")!;
 const statements = (t: Template): any[] => (Object.values(t.findResources("AWS::IAM::Policy")) as any[]).flatMap((p) => p.Properties.PolicyDocument.Statement);
-const bedrock = (t: Template): any[] => statements(t).filter((s) => JSON.stringify(s.Action).includes("bedrock:"));
+// The WORKER's statements only: the connector's own Haiku grant of every EU pod (app-llm-bedrock.ts,
+// tested in app-llm-bedrock.test.ts) never names Sonnet; the worker's always does.
+const bedrock = (t: Template): any[] =>
+  statements(t).filter((s) => JSON.stringify(s.Action).includes("bedrock:") && JSON.stringify(s.Resource).includes("claude-sonnet"));
 
 describe("dev agent on Bedrock EU", () => {
   it("absent or empty → the worker template is byte-identical, no bedrock statement", () => {

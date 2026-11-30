@@ -64,6 +64,7 @@ import { createWifSigning } from "./stack/wif-signing";
 import { createDevAgentWorker } from "./stack/dev-agent-worker";
 import { createEdgeAlarms } from "./stack/alarms/edge";
 import { createAppUiFrame } from "./stack/app-ui-frame";
+import { grantConnectorAppLlmBedrock } from "./stack/app-llm-bedrock";
 
 /**
  * The connector's deploy stack, as an ordered list of build steps.
@@ -200,12 +201,9 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createFilesDomain(this, ctx);
     consumeFilesPublicHost(this, ctx); // a secondary pod on the primary's files host; inert without filesPublicHost
 
-    // After it for the same reason: a schedule rule and a resource policy, no
-    // role statement, no env var — nothing above can be re-ordered by it.
-    createSweepTick(this, ctx);
+    createSweepTick(this, ctx); // after it, same reason: a rule + a resource policy, no role statement, no env var
 
-    // Région Canada P1 (region-router/config.ts), last for the same reason:
-    // inert when absent; when on, new resources, outputs and one env var.
+    // Région Canada P1 (region-router/config.ts), last for the same reason: inert when absent; when on, new resources, outputs and one env var.
     applyPodTrust(this, ctx);
     createRegionRouter(this, ctx);
 
@@ -216,5 +214,6 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createEdgeAlarms(this, ctx); // after every distribution; new resources only (alarms/edge.ts)
     createDevAgentWorker(this, ctx); // after the WIF key; inert unless devAgentWorker=true (then +1 connector statement)
     createAppUiFrame(this, ctx); // last: inert unless appUiFrame=true (then new resources, one bucket statement, one env var)
+    grantConnectorAppLlmBedrock(this, ctx); // last: on an EU pod two connector statements (Bedrock Haiku); appLlmProvider=openai adds one env var
   }
 }
