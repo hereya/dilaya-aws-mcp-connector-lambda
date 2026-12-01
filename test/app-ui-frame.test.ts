@@ -102,7 +102,7 @@ describe("app UI frame, on (ui.<appContentDomain>)", () => {
     expect(cfg.DefaultCacheBehavior.AllowedMethods).toEqual(["GET", "HEAD"]);
     expect(cfg.DefaultCacheBehavior.ViewerProtocolPolicy).toBe("redirect-to-https");
     expect(cfg.DefaultCacheBehavior.OriginRequestPolicyId).toBeUndefined();
-    expect(cfg.CacheBehaviors).toBeUndefined();
+    expect(cfg.CacheBehaviors.map((b: any) => b.PathPattern)).toEqual(["/*/kit/1/*"]); // app-ui-kit.test.ts
   });
 
   it("reaches the static bucket through the pod's OAC, under the _appui origin path only", () => {
@@ -142,7 +142,7 @@ describe("app UI frame, on (ui.<appContentDomain>)", () => {
   });
 
   it("caches a year with nothing from the viewer in the key", () => {
-    const cps = Object.entries(t.findResources("AWS::CloudFront::CachePolicy")).filter(([id]) => id.startsWith("AppUi"));
+    const cps = Object.entries(t.findResources("AWS::CloudFront::CachePolicy")).filter(([id]) => id.startsWith("AppUiCachePolicy"));
     expect(cps).toHaveLength(1);
     const c = (cps[0]![1] as any).Properties.CachePolicyConfig;
     expect(c.DefaultTTL).toBe(31536000);

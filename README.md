@@ -713,11 +713,35 @@ dedicated CloudFront distribution, alias `ui.<appContentDomain>` (or `appUiDomai
   `Permissions-Policy`, and CORS `Access-Control-Allow-Origin: *` (no credentials) — a sandboxed
   document's module scripts are CORS requests with `Origin: null`.
 - **Console origin** (`frame-ancestors`): `appUiConsoleOrigin`, else the origin of `oauthServerUrl`.
-- **DNS + outputs**: A + AAAA alias records; output `AppUiOrigin`; the connector gets ONE env var,
-  `APP_UI_ORIGIN=https://<ui host>` (4 KB env cap).
+- **DNS + outputs**: A + AAAA alias records; output `AppUiOrigin`; the connector gets
+  `APP_UI_ORIGIN=https://<ui host>` (+ `APP_UI_DIST_ID`, below) (4 KB env cap).
 - Needs this pod's own app-content edge (`appContentDomain` on a primary pod). Sub-parameters without
   `appUiFrame=true` are refused. Absent / empty / `false` → nothing created, template byte-identical
   (golden a–l unchanged). No edge alarm watches this distribution yet.
+
+### The shared live kit channel: `kit/1` (`lib/stack/app-ui-kit.ts`, on with `appUiFrame=true`)
+
+Bundles are immutable; the kit is one stylesheet + one script that every bundle links relatively
+(`./kit/1/dilaya.css`, `./kit/1/dilaya.js`) and that the connector updates in place, for every app.
+
+- **Behaviour `/*/kit/1/*`** (CloudFront's `*` matches any characters, `/` included; it is evaluated
+  before the default behaviour): same S3 origin (`/_appui`), same response-headers policy, GET/HEAD,
+  HTTPS redirect.
+- **Viewer-request function `AppUiKitRewrite`**: the default behaviour's path guard first (same code:
+  `..`, `//`, backslash, encoded `.`/`/`/`\` → 400), then `/<org>/<app>/<hash>/kit/1/<file>` →
+  `/_kit/1/<file>` for `dilaya.css` and `dilaya.js` only; anything else under the pattern → 404. With
+  the origin path the S3 key is `_appui/_kit/1/<file>`. The cache key is built from the rewritten URI,
+  so every app shares one cached object. (A bundle file of its own under `kit/1/` is shadowed.)
+- **Cache policy `AppUiKitCachePolicy`**: min 0, default 1 day, max 365 days, nothing from the viewer in
+  the key. With min 0, CloudFront honours the origin's `Cache-Control`, and takes `s-maxage` over
+  `max-age` for the edge. **The connector writes `_appui/_kit/1/*` with
+  `Cache-Control: public, max-age=300, s-maxage=31536000`**: edges keep it up to a year, browsers
+  revalidate every 5 minutes. A plain `max-age=300` would cap the edge at 5 minutes too.
+- **Invalidation**: after writing a new kit the connector calls `CreateInvalidation` with
+  `/_kit/1/*` (the rewritten URI, which is the cache key; viewer paths are per bundle and cannot be
+  wildcarded mid-path). Its role gets `cloudfront:CreateInvalidation` on this distribution's ARN only
+  (statement `AppUiKitInvalidate`), and the env var `APP_UI_DIST_ID` = the distribution id (short
+  name: 4 KB env cap). Output `AppUiDistributionId`.
 
 ### ⚠️ `ui.<appContentDomain>` next to the `*.<appContentDomain>` alias
 
