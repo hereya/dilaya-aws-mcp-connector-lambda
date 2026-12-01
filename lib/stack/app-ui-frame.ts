@@ -7,6 +7,7 @@ import * as route53 from "aws-cdk-lib/aws-route53";
 import * as targets from "aws-cdk-lib/aws-route53-targets";
 import type { StackContext } from "./context";
 import { appUiResponseHeaders } from "./app-ui-frame-headers";
+import { addAppUiKitChannel } from "./app-ui-kit";
 
 /**
  * The internal app interface's SANDBOX ORIGIN (t_internal_app_ui, PR1): one
@@ -88,16 +89,15 @@ export function consoleOrigin(ctx: StackContext): string {
 
 // Viewer-request guard: no dot segment, empty segment, backslash or encoded
 // dot/slash/backslash may reach the origin (see the boundary note above).
-const GUARD_CODE = [
-  "function handler(event) {",
+// GUARD_LINES is shared with the kit channel's function (app-ui-kit.ts).
+export const GUARD_LINES = [
   "  var u = event.request.uri;",
   "  if (u.charAt(0) !== '/' || u.indexOf('..') >= 0 || u.indexOf('//') >= 0 ||",
   "      u.indexOf(String.fromCharCode(92)) >= 0 || /%2e|%2f|%5c/i.test(u)) {",
   "    return { statusCode: 400, statusDescription: 'Bad Request' };",
   "  }",
-  "  return event.request;",
-  "}",
-].join("\n");
+];
+const GUARD_CODE = ["function handler(event) {", ...GUARD_LINES, "  return event.request;", "}"].join("\n");
 
 export function createAppUiFrame(stack: cdk.Stack, ctx: StackContext): void {
   if (!appUiFrameEnabled()) {
@@ -182,6 +182,8 @@ export function createAppUiFrame(stack: cdk.Stack, ctx: StackContext): void {
   const target = route53.RecordTarget.fromAlias(new targets.CloudFrontTarget(distribution));
   new route53.ARecord(stack, "AppUiAliasA", { zone: ui.zone, recordName: ui.host, target });
   new route53.AaaaRecord(stack, "AppUiAliasAAAA", { zone: ui.zone, recordName: ui.host, target });
+
+  addAppUiKitChannel(stack, ctx, { distribution, origin, headers });
 
   const appUiOrigin = `https://${ui.host}`;
   ctx.fn.addEnvironment("APP_UI_ORIGIN", appUiOrigin);
