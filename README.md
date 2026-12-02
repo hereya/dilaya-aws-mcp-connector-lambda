@@ -65,7 +65,9 @@ vanity-host request to the existing `/o/<org>/<app>/{site|auth}/…` route and t
 Each host's KVS value is `{ o, a, p?, r?, e?, x?, auth?, pub? }`, written by the connector
 (`desiredKvsState`) and read by the viewer-request function (`lib/stack/app-content/router-function.ts`
 — its comment lines are stripped at synth, the edge has a 10 KB code budget): `o`/`a` org + app,
-`p` static-section prefixes, `r` canonical-redirect host, `e:"s"` staging, `x` stopped (1 paused
+`p` static-section prefixes, `r` canonical-redirect host, `e:"s"` staging (`/static/*` and site
+sections read the `<app>--stg` folder — except site media `/static/_media/*`, which since 0.1.168 is
+read from the PRODUCTION folder on both hosts, so media is never copied), `x` stopped (1 paused
 org, 2 past its monthly allowance), and since 0.1.73 **`auth: 1`** — *the platform closes the site*
 (t_frontend_auth_default): a request with no session cookie (`dilaya_id_token` / `hereya_id_token` /
 `dilaya_agent`) is answered at the edge with a 302 to `/auth/login?return_url=<path>` (`/api/*`: 401
@@ -659,7 +661,11 @@ built from the connector's own `dist` asset with handler `dev-agent-handler.hand
 Worker IAM: `kms:Sign` on the WIF signing key, SSM reads under `/dilaya/_platform/dev-agent/*`
 (+ `kms:Decrypt` via SSM for that prefix), app state table read/write, registry GetItem/Query,
 `sqs:SendMessage` on its own queue (continuation). Alarms: DLQ depth ≥ 1, worker Errors ≥ 1 (5 min),
-on the Telegram relay like the others. Outputs: `DevAgentQueueUrl`, `DevAgentQueueArn`,
+on the Telegram relay like the others. Failed tool calls (0.1.168, `lib/stack/dev-agent-tool-alarms.ts`):
+metric filters on the worker's log group, namespace `Dilaya/DevAgent` — `DevAgentToolFailures`
+{Tool, Code} and `DevAgentToolFailuresTotal` on `{ $.type = "devagent_tool" }`, `DevAgentRepeatFailures`
+{Tool, Code} on `{ $.type = "devagent_repeat_failure" }` — and one alarm, total ≥ 20 in 1 h (a burst
+across organizations = a platform problem, not the model), same alert topic. Outputs: `DevAgentQueueUrl`, `DevAgentQueueArn`,
 `DevAgentDlqUrl`, `DevAgentWorkerName`.
 
 - **The connector gets one statement and NO env var**: `sqs:SendMessage` on the queue ARN. It derives

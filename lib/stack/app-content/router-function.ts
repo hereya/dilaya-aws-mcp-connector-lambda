@@ -109,8 +109,10 @@ ${LOGIN_GATE_BRANCH}
   // /static/* is served straight from the static-assets S3 origin (the
   // "/static/*" cache behavior matches on the VIEWER uri, then this rewrite
   // maps it to the tenant's key prefix): "/static/x" -> "/_appstatic/<org>/<app>/x"
+  // Site MEDIA (/static/_media/*, photos/videos) lives once, in the PRODUCTION
+  // folder: a staging host reads it there too (e.a, never '--stg') — no copy.
   if (uri === '/static' || uri.indexOf('/static/') === 0) {
-    request.uri = '/_appstatic/' + e.o + '/' + a + uri.slice(7);
+    request.uri = '/_appstatic/' + e.o + '/' + (uri.indexOf('/static/_media/') === 0 ? e.a : a) + uri.slice(7);
 ${rp.staticAssets}    return request;
   }
   // STATIC sections (value flag p = URI prefix list, phase 3 hybrid): paths

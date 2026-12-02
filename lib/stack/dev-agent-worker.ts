@@ -9,6 +9,7 @@ import * as path from "path";
 import type { StackContext } from "./context";
 import { bedrockEnv, grantWorkerBedrock } from "./dev-agent-bedrock";
 import { attachWorkerSandbox } from "./dev-agent-sandbox";
+import { createDevAgentToolAlarms } from "./dev-agent-tool-alarms";
 
 /**
  * The integrated dev agent's WORKER — the Lambda that runs an agent turn for a
@@ -17,7 +18,8 @@ import { attachWorkerSandbox } from "./dev-agent-sandbox";
  *
  *   devAgentWorker absent, "" or "false" → NOTHING is created: the template is
  *     byte-identical (no queue, no function, no role statement on the connector).
- *   "true"  → queue + DLQ + worker + event source mapping + two alarms, and ONE
+ *   "true"  → queue + DLQ + worker + event source mapping + three alarms (the third on
+ *     failed tool calls, ./dev-agent-tool-alarms.ts), and ONE
  *     statement appended to the connector role: sqs:SendMessage on the queue.
  *   anything else → the synth FAILS (a typo must not deploy as "off").
  *
@@ -131,6 +133,7 @@ export function createDevAgentWorker(stack: cdk.Stack, ctx: StackContext): void 
   ctx.fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["sqs:SendMessage"], resources: [queue.queueArn] }));
 
   createWorkerAlarms(stack, ctx, worker, dlq);
+  createDevAgentToolAlarms(stack, ctx, logGroup); // failed tool calls → platform problems (./dev-agent-tool-alarms.ts)
   new cdk.CfnOutput(stack, "DevAgentQueueUrl", { value: queue.queueUrl });
   new cdk.CfnOutput(stack, "DevAgentQueueArn", { value: queue.queueArn });
   new cdk.CfnOutput(stack, "DevAgentDlqUrl", { value: dlq.queueUrl });

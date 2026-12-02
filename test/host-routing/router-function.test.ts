@@ -35,8 +35,9 @@ describe("app-content host-routing (appContentDomain set)", () => {
     // or '/site-stg' for staging hosts).
     expect(code).toContain("'/o/' + e.o + '/' + e.a + siteSeg");
     // /static/* rewrites into the tenant's key prefix in the assets bucket
-    // (`a` = the app folder name, '--stg'-suffixed on staging hosts).
-    expect(code).toContain("'/_appstatic/' + e.o + '/' + a");
+    // (`a` = the app folder name, '--stg'-suffixed on staging hosts; site
+    // media /static/_media/* always reads the production folder e.a).
+    expect(code).toContain("'/_appstatic/' + e.o + '/' + (uri.indexOf('/static/_media/') === 0 ? e.a : a)");
   });
 
   it("staging branch: KVS value flag `e:'s'` suffixes the S3 folders with --stg and routes dynamic paths to /site-stg; /auth stays shared", () => {
