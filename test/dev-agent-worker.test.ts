@@ -182,7 +182,31 @@ describe("dev agent worker, on", () => {
     });
   });
 
-  it("wires both alarms to the Telegram relay when it is configured", () => {
+  it("counts failed tool calls from the worker's log group (per Tool/Code, a total, repeats) and alarms at 20 in 1 h", () => {
+    const filters = Object.values(t.findResources("AWS::Logs::MetricFilter")) as any[];
+    const byName = (n: string) => filters.find((f) => f.Properties.MetricTransformations[0].MetricName === n)!.Properties;
+    const logGroup = Object.keys(t.findResources("AWS::Logs::LogGroup")).find((id) => id.startsWith("DevAgentWorkerLogs"))!;
+    const per = byName("DevAgentToolFailures");
+    expect(per.FilterPattern).toBe('{ $.type = "devagent_tool" }');
+    expect(per.LogGroupName).toEqual({ Ref: logGroup });
+    expect(per.MetricTransformations[0].Dimensions).toEqual([{ Key: "Tool", Value: "$.tool" }, { Key: "Code", Value: "$.code" }]);
+    expect(per.MetricTransformations[0].DefaultValue).toBeUndefined();
+    const total = byName("DevAgentToolFailuresTotal");
+    expect(total.FilterPattern).toBe('{ $.type = "devagent_tool" }');
+    expect(total.MetricTransformations[0].Dimensions).toBeUndefined();
+    expect(byName("DevAgentRepeatFailures").FilterPattern).toBe('{ $.type = "devagent_repeat_failure" }');
+    t.hasResourceProperties("AWS::CloudWatch::Alarm", {
+      MetricName: "DevAgentToolFailuresTotal",
+      Namespace: "Dilaya/DevAgent",
+      Period: 3600,
+      Statistic: "Sum",
+      Threshold: 20,
+      ComparisonOperator: "GreaterThanOrEqualToThreshold",
+      TreatMissingData: "notBreaching",
+    });
+  });
+
+  it("wires every worker alarm to the Telegram relay when it is configured", () => {
     const relayed = synth({ devAgentWorker: "true", telegramBotTokenParam: "/x/token", telegramChatId: "1" });
     for (const [id, a] of Object.entries(relayed.findResources("AWS::CloudWatch::Alarm")) as [string, any][]) {
       if (!id.startsWith("DevAgent")) continue;

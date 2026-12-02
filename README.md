@@ -659,7 +659,11 @@ built from the connector's own `dist` asset with handler `dev-agent-handler.hand
 Worker IAM: `kms:Sign` on the WIF signing key, SSM reads under `/dilaya/_platform/dev-agent/*`
 (+ `kms:Decrypt` via SSM for that prefix), app state table read/write, registry GetItem/Query,
 `sqs:SendMessage` on its own queue (continuation). Alarms: DLQ depth ≥ 1, worker Errors ≥ 1 (5 min),
-on the Telegram relay like the others. Outputs: `DevAgentQueueUrl`, `DevAgentQueueArn`,
+on the Telegram relay like the others. Failed tool calls (0.1.168, `lib/stack/dev-agent-tool-alarms.ts`):
+metric filters on the worker's log group, namespace `Dilaya/DevAgent` — `DevAgentToolFailures`
+{Tool, Code} and `DevAgentToolFailuresTotal` on `{ $.type = "devagent_tool" }`, `DevAgentRepeatFailures`
+{Tool, Code} on `{ $.type = "devagent_repeat_failure" }` — and one alarm, total ≥ 20 in 1 h (a burst
+across organizations = a platform problem, not the model), same alert topic. Outputs: `DevAgentQueueUrl`, `DevAgentQueueArn`,
 `DevAgentDlqUrl`, `DevAgentWorkerName`.
 
 - **The connector gets one statement and NO env var**: `sqs:SendMessage` on the queue ARN. It derives
