@@ -20,7 +20,7 @@ const KEYS = ["appUiFrame", "appUiDomain", "appUiZoneId", "appUiCertArn", "appUi
 const EXPECTED_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://files.example.eu; " +
   "font-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; " +
-  "form-action 'none'; frame-ancestors https://example.eu; sandbox allow-scripts allow-forms allow-modals";
+  "form-action 'none'; frame-ancestors https://example.eu; sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox";
 
 let root: string;
 const saved = { ...process.env };
