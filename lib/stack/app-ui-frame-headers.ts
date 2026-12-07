@@ -38,7 +38,7 @@ export function appUiCsp(input: AppUiHeaderInput): string {
     "base-uri 'none'",
     "form-action 'none'",
     `frame-ancestors ${input.consoleOrigin}`,
-    "sandbox allow-scripts allow-forms allow-modals",
+    "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox",
   ].join("; ");
 }
 
