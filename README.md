@@ -695,7 +695,7 @@ statements as a list of ids.
 
 `appUiFrame=true` (`lib/stack/app-ui-frame.ts`, headers in `app-ui-frame-headers.ts`) creates the
 origin that serves the AI-written static bundles of an app's internal interface, shown by the console
-in `<iframe sandbox="allow-scripts allow-forms">` (no `allow-same-origin`: an opaque origin). One
+in `<iframe sandbox="allow-scripts allow-forms allow-modals">` (no `allow-same-origin`: an opaque origin). One
 dedicated CloudFront distribution, alias `ui.<appContentDomain>` (or `appUiDomain`):
 
 - **Origin**: the pod's static-assets bucket (`APP_STATIC_BUCKET`) through the pod's existing OAC,
@@ -713,7 +713,7 @@ dedicated CloudFront distribution, alias `ui.<appContentDomain>` (or `appUiDomai
 - **Response headers policy**: `Content-Security-Policy: default-src 'none'; script-src 'self';
   style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://<filesDomain>; font-src 'self'
   data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none';
-  form-action 'none'; frame-ancestors <console origin>; sandbox allow-scripts allow-forms` (the
+  form-action 'none'; frame-ancestors <console origin>; sandbox allow-scripts allow-forms allow-modals` (the
   `https://<files host>` source only when `filesDomain` / `filesPublicHost` is set),
   `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, HSTS (1 year), a deny-all
   `Permissions-Policy`, and CORS `Access-Control-Allow-Origin: *` (no credentials) — a sandboxed

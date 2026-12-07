@@ -9,8 +9,11 @@ import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
  *     reach from the bundle: it talks to the console over a MessageChannel only;
  *   - img-src adds the files host (presigned file links), when one is set;
  *   - form-action/base-uri 'none'; frame-ancestors = the console origin only;
- *   - `sandbox allow-scripts allow-forms` — the document is sandboxed even when
+ *   - `sandbox allow-scripts allow-forms allow-modals` — the document is sandboxed even when
  *     opened top-level, outside the console's iframe (opaque origin either way).
+ *     allow-modals (07/12) lets a screen call window.print() (« Imprimer »); it also
+ *     unlocks alert/confirm/prompt — no new data path (no network, no same-origin),
+ *     and the kit never uses them. The console's iframe carries the same flags.
  * Access-Control-Allow-Origin: * is what lets a sandboxed (Origin: null)
  * document load its own `type="module"` scripts, which are CORS requests; the
  * bundles hold no secret, credentials are never allowed.
@@ -35,7 +38,7 @@ export function appUiCsp(input: AppUiHeaderInput): string {
     "base-uri 'none'",
     "form-action 'none'",
     `frame-ancestors ${input.consoleOrigin}`,
-    "sandbox allow-scripts allow-forms",
+    "sandbox allow-scripts allow-forms allow-modals",
   ].join("; ");
 }
 

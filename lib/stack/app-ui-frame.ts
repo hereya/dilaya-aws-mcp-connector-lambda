@@ -12,7 +12,7 @@ import { addAppUiKitChannel } from "./app-ui-kit";
 /**
  * The internal app interface's SANDBOX ORIGIN (t_internal_app_ui, PR1): one
  * CloudFront distribution serving the AI-written static bundles the console
- * shows in `<iframe sandbox="allow-scripts allow-forms">`. Code only, never
+ * shows in `<iframe sandbox="allow-scripts allow-forms allow-modals">`. Code only, never
  * data: the bundle talks to the console over a MessageChannel, never the net.
  *
  *   appUiFrame absent, "" or "false" → NOTHING is created (template byte-identical).
