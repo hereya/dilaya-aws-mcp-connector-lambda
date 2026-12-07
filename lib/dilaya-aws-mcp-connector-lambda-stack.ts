@@ -65,6 +65,7 @@ import { createDevAgentWorker } from "./stack/dev-agent-worker";
 import { createEdgeAlarms } from "./stack/alarms/edge";
 import { createAppUiFrame } from "./stack/app-ui-frame";
 import { grantConnectorAppLlmBedrock } from "./stack/app-llm-bedrock";
+import { createNotifyScheduler } from "./stack/notify-scheduler";
 
 /**
  * The connector's deploy stack, as an ordered list of build steps.
@@ -196,8 +197,7 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createMcpRefusalsAlarm(this, ctx);
     createAppStateAlarms(this, ctx);
 
-    // Last on purpose: it only adds resources and one env var, so appending it
-    // cannot re-order anything the steps above synthesized.
+    // Last on purpose: it only adds resources and one env var, so appending it cannot re-order anything above.
     createFilesDomain(this, ctx);
     consumeFilesPublicHost(this, ctx); // a secondary pod on the primary's files host; inert without filesPublicHost
 
@@ -215,5 +215,6 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createDevAgentWorker(this, ctx); // after the WIF key; inert unless devAgentWorker=true (then +1 connector statement)
     createAppUiFrame(this, ctx); // last: inert unless appUiFrame=true (then new resources, one bucket statement, one env var)
     grantConnectorAppLlmBedrock(this, ctx); // last: on an EU pod two connector statements (Bedrock Haiku); appLlmProvider=openai adds one env var
+    createNotifyScheduler(this, ctx); // last: scheduled notifications (EventBridge Scheduler group + invoke role, three connector statements, two env vars)
   }
 }
