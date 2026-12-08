@@ -38,4 +38,10 @@ describe("app pushes go through the connector", () => {
     const keys = Object.values(routes).map((r) => r.Properties.RouteKey);
     expect(keys).toContain("ANY /o/{orgId}/{app}/push/{proxy+}");
   });
+
+  it("exposes the capability-authenticated agenda gateway route (Agenda Dilaya PR 6)", () => {
+    const routes = template.findResources("AWS::ApiGatewayV2::Route");
+    const keys = Object.values(routes).map((r) => r.Properties.RouteKey);
+    expect(keys).toContain("ANY /o/{orgId}/{app}/agenda/{proxy+}");
+  });
 });
