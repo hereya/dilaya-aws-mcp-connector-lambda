@@ -8,6 +8,7 @@ import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import * as path from "path";
 import type { StackContext } from "./context";
 import { bedrockEnv, grantWorkerBedrock } from "./dev-agent-bedrock";
+import { devAgentWorkerConcurrency } from "./dev-agent-concurrency";
 import { attachWorkerSandbox } from "./dev-agent-sandbox";
 import { createDevAgentToolAlarms } from "./dev-agent-tool-alarms";
 
@@ -51,7 +52,6 @@ export const DEV_AGENT_HANDLER = "dev-agent-handler.handler";
 export const DEV_AGENT_SSM_PREFIX = "/dilaya/_platform/dev-agent";
 export const WORKER_TIMEOUT = cdk.Duration.seconds(900);
 export const WORKER_MEMORY_MB = 1024;
-export const MAX_CONCURRENCY = 5;
 export const MAX_RECEIVE_COUNT = 3;
 
 /** "true" → on; absent/""/"false" → off; anything else refuses the synth. */
@@ -64,6 +64,7 @@ export function devAgentWorkerEnabled(): boolean {
 
 export function createDevAgentWorker(stack: cdk.Stack, ctx: StackContext): void {
   if (!devAgentWorkerEnabled()) return;
+  const maxConcurrency = devAgentWorkerConcurrency(); // devAgentWorkerConcurrency (./dev-agent-concurrency.ts)
   const key = ctx.wifKey;
   if (!key) {
     throw new Error(`${PARAM}=true needs the WIF signing key: on a secondary pod, set wifKmsKeyArn too`);
@@ -121,7 +122,7 @@ export function createDevAgentWorker(stack: cdk.Stack, ctx: StackContext): void 
   worker.addEventSource(
     new SqsEventSource(queue, {
       batchSize: 1,
-      maxConcurrency: MAX_CONCURRENCY,
+      maxConcurrency,
       reportBatchItemFailures: true,
     })
   );
