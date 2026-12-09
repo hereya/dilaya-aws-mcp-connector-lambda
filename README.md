@@ -657,7 +657,7 @@ policy admits this account's distributions, and the CA pod checking the same `ap
 `dilaya-dev-agent.fifo` (content-based dedup off, visibility 5 400 s = 6 × the worker timeout) with
 a FIFO DLQ `dilaya-dev-agent-dlq.fifo` (maxReceiveCount 3, 14 days), and a `DevAgentWorker` Lambda
 built from the connector's own `dist` asset with handler `dev-agent-handler.handler` (900 s,
-1 024 MB), fed by an event source mapping (batch 1, max concurrency 5, partial batch failures).
+1 024 MB), fed by an event source mapping (batch 1, max concurrency `devAgentWorkerConcurrency`, default 50, partial batch failures).
 Worker IAM: `kms:Sign` on the WIF signing key, SSM reads under `/dilaya/_platform/dev-agent/*`
 (+ `kms:Decrypt` via SSM for that prefix), app state table read/write, registry GetItem/Query,
 `sqs:SendMessage` on its own queue (continuation). Alarms: DLQ depth ≥ 1, worker Errors ≥ 1 (5 min),

@@ -36,6 +36,7 @@ function synth(env: Record<string, string>, region = "eu-west-1"): Template {
     hereyaProjectEnv: JSON.stringify(PROJECT_ENV),
   };
   delete process.env.devAgentWorker;
+  delete process.env.devAgentWorkerConcurrency;
   Object.assign(process.env, env);
   const stack = new DilayaConnectorLambdaStack(new cdk.App(), "DevAgentStack", { env: { account: "123456789012", region } });
   return Template.fromStack(stack);
@@ -101,13 +102,13 @@ describe("dev agent worker, on", () => {
     t.resourceCountIs("AWS::SQS::Queue", 2);
   });
 
-  it("maps the queue to the worker: batch 1, max concurrency 5, partial batch failures", () => {
+  it("maps the queue to the worker: batch 1, max concurrency 50 (default), partial batch failures", () => {
     t.resourceCountIs("AWS::Lambda::EventSourceMapping", 1);
     t.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
       FunctionName: { Ref: workerId(t) },
       EventSourceArn: { "Fn::GetAtt": [queueId(t, "dilaya-dev-agent.fifo"), "Arn"] },
       BatchSize: 1,
-      ScalingConfig: { MaximumConcurrency: 5 },
+      ScalingConfig: { MaximumConcurrency: 50 },
       FunctionResponseTypes: ["ReportBatchItemFailures"],
     });
   });
