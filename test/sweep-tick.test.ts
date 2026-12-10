@@ -7,15 +7,19 @@ import { setupTemplateHarness } from "./alarm-relay/helpers";
 // every dashboard: the rule exists at the cadence the sweeps' windows assume,
 // it targets the CONNECTOR with the marker envelope and nothing else, and
 // EventBridge is actually allowed to invoke it.
+/** Every resource but the mail poller's (its tick + its permission: logical ids starting with "MailPoll"). */
+const withoutMail = (r: Record<string, any>): Record<string, any> => Object.fromEntries(Object.entries(r).filter(([id]) => !id.startsWith("MailPoll")));
+
 describe("sweep tick — the connector's housekeeping off the request path", () => {
   const { template } = setupTemplateHarness();
 
   test("a rate(5 minutes) rule invokes the handler with the bare sweep envelope", () => {
     const t = template({});
 
-    const rules = t.findResources("AWS::Events::Rule", {
+    // The mail poller has its own 5-minute rule on ITS function (test/mail-poller.test.ts): not this one.
+    const rules = withoutMail(t.findResources("AWS::Events::Rule", {
       Properties: { ScheduleExpression: "rate(5 minutes)" },
-    });
+    }));
     expect(Object.keys(rules)).toHaveLength(1);
     const rule = Object.values(rules)[0].Properties;
     expect(rule.State).toBe("ENABLED");
@@ -36,9 +40,9 @@ describe("sweep tick — the connector's housekeeping off the request path", () 
 
   test("EventBridge is allowed to invoke the connector (a resource policy, not a role statement)", () => {
     const t = template({});
-    const perms = t.findResources("AWS::Lambda::Permission", {
+    const perms = withoutMail(t.findResources("AWS::Lambda::Permission", {
       Properties: { Principal: "events.amazonaws.com", Action: "lambda:InvokeFunction" },
-    });
+    }));
     expect(Object.keys(perms)).toHaveLength(1);
     const handlers = t.findResources("AWS::Lambda::Function", {
       Properties: { Handler: "handler.handler" },
@@ -53,6 +57,6 @@ describe("sweep tick — the connector's housekeeping off the request path", () 
     // connector, but the TICK must still exist — a shape-conditional rule is
     // how a feature ends up silently un-swept on one deployment.
     const t = template({ customDomain: undefined });
-    t.resourceCountIs("AWS::Events::Rule", 1);
+    expect(Object.keys(withoutMail(t.findResources("AWS::Events::Rule")))).toHaveLength(1);
   });
 });

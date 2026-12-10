@@ -56,6 +56,8 @@ const statementsOf = (t: Template, roleId: string): any[] =>
 const queueId = (t: Template, name: string): string =>
   Object.entries(t.findResources("AWS::SQS::Queue")).find(([, q]: [string, any]) => q.Properties.QueueName === name)![0];
 const mentionsSqs = (s: any): boolean => JSON.stringify(s.Action).includes("sqs:");
+/** How many of this type, the mail poller's queue / mapping aside (test/mail-poller.test.ts). */
+const countNoMail = (t: Template, type: string): number => Object.keys(t.findResources(type)).filter((id) => !id.startsWith("MailPoll") && !id.startsWith("MailFunction")).length;
 
 describe("dev agent worker, off (default)", () => {
   it.each([
@@ -64,9 +66,9 @@ describe("dev agent worker, off (default)", () => {
     ["false", { devAgentWorker: "false" }],
   ])("%s → no queue, no worker, no mapping, no alarm, no output, nothing on the connector", (_l, env) => {
     const t = synth(env as Record<string, string>);
-    t.resourceCountIs("AWS::SQS::Queue", 0);
-    t.resourceCountIs("AWS::SQS::QueuePolicy", 0);
-    t.resourceCountIs("AWS::Lambda::EventSourceMapping", 0);
+    expect(countNoMail(t, "AWS::SQS::Queue")).toBe(0);
+    expect(countNoMail(t, "AWS::SQS::QueuePolicy")).toBe(0);
+    expect(countNoMail(t, "AWS::Lambda::EventSourceMapping")).toBe(0);
     expect(Object.values(fns(t)).filter((f: any) => f.Properties.Handler === "dev-agent-handler.handler")).toEqual([]);
     expect(Object.keys(t.findResources("AWS::CloudWatch::Alarm")).filter((id) => id.startsWith("DevAgent"))).toEqual([]);
     expect(Object.keys(t.findOutputs("*")).filter((k) => k.startsWith("DevAgent"))).toEqual([]);
@@ -99,11 +101,11 @@ describe("dev agent worker, on", () => {
       RedrivePolicy: { deadLetterTargetArn: { "Fn::GetAtt": [dlq, "Arn"] }, maxReceiveCount: 3 },
     });
     t.hasResourceProperties("AWS::SQS::Queue", { QueueName: "dilaya-dev-agent-dlq.fifo", FifoQueue: true });
-    t.resourceCountIs("AWS::SQS::Queue", 2);
+    expect(countNoMail(t, "AWS::SQS::Queue")).toBe(2);
   });
 
   it("maps the queue to the worker: batch 1, max concurrency 50 (default), partial batch failures", () => {
-    t.resourceCountIs("AWS::Lambda::EventSourceMapping", 1);
+    expect(countNoMail(t, "AWS::Lambda::EventSourceMapping")).toBe(1);
     t.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
       FunctionName: { Ref: workerId(t) },
       EventSourceArn: { "Fn::GetAtt": [queueId(t, "dilaya-dev-agent.fifo"), "Arn"] },

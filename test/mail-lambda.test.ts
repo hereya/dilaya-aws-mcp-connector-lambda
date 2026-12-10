@@ -45,15 +45,18 @@ describe("the mail Lambda and its key", () => {
     expect(k.UpdateReplacePolicy).toBe("Retain");
   });
 
-  test("the function: the connector's runtime and asset, 30 s, its own env (the key only), no VPC", () => {
+  test("the function: the connector's runtime and asset, 60 s, its own env (the key + the poller's names), no VPC", () => {
     const fns = t.toJSON().Resources;
     const mail = fns[mailId].Properties;
     const main = fns[handlerId].Properties;
     expect(mail.Runtime).toBe(main.Runtime);
     expect(mail.Code).toEqual(main.Code); // the SAME dist asset
-    expect(mail.Timeout).toBe(30);
+    expect(mail.Timeout).toBe(60);
     expect(mail.MemorySize).toBeGreaterThanOrEqual(256);
-    expect(mail.Environment.Variables).toEqual({ MAIL_KMS_KEY_ID: { Ref: keyId } });
+    expect(mail.Environment.Variables.MAIL_KMS_KEY_ID).toEqual({ Ref: keyId });
+    expect(Object.keys(mail.Environment.Variables).sort()).toEqual(
+      ["APP_STATE_TABLE", "MAIL_KMS_KEY_ID", "MAIL_POLL_QUEUE_URL", "awsRegion", "capabilitySecretArn", "dataApiUrl", "registryTableName"].sort()
+    );
     expect(mail.VpcConfig).toBeUndefined();
     expect(main.VpcConfig).toBeUndefined();
   });
@@ -80,16 +83,18 @@ describe("the mail Lambda and its key", () => {
     expect(() => mailFunctionName("x".repeat(60))).toThrow();
   });
 
-  test("the mail Lambda: Decrypt only (context-bound) — no GenerateDataKey, no Data API, no table", () => {
-    const stmts = statementsOf(t, mailId);
-    expect(stmts.map(actionsOf)).toEqual([["kms:Decrypt"]]);
-    expect(refersTo(stmts[0], keyId)).toBe(true);
-    expect(stmts[0].Condition).toEqual(CONDITIONS);
+  test("the mail Lambda: Decrypt (context-bound) is its ONLY right on the key — never GenerateDataKey (the poller's grants: ./mail-poller.test.ts)", () => {
+    const onKey = statementsOf(t, mailId).filter((s) => refersTo(s, keyId));
+    expect(onKey.map(actionsOf)).toEqual([["kms:Decrypt"]]);
+    expect(onKey[0].Condition).toEqual(CONDITIONS);
+    expect(statementsOf(t, mailId).filter((s) => actionsOf(s).some((a) => /^kms:(GenerateDataKey|Encrypt)/.test(a)))).toHaveLength(0);
   });
 
-  test("nobody else may invoke it: no resource policy on the mail Lambda", () => {
+  test("nobody else may invoke it: its only resource policy is the poll tick's (EventBridge, that rule)", () => {
     const perms = Object.values(t.findResources("AWS::Lambda::Permission")).filter((p: any) => JSON.stringify(p.Properties.FunctionName).includes(`"${mailId}"`));
-    expect(perms).toHaveLength(0);
+    expect(perms).toHaveLength(1);
+    expect((perms[0] as any).Properties.Principal).toBe("events.amazonaws.com");
+    expect(JSON.stringify((perms[0] as any).Properties.SourceArn)).toContain("MailPollTick");
   });
 
   test("an Errors alarm on the mail Lambda", () => {

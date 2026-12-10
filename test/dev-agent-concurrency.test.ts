@@ -39,7 +39,7 @@ function synth(env: Record<string, string>): Template {
 }
 
 const mappingConcurrency = (t: Template): number[] =>
-  Object.values(t.findResources("AWS::Lambda::EventSourceMapping")).map(
+  Object.entries(t.findResources("AWS::Lambda::EventSourceMapping")).filter(([id]) => !id.startsWith("MailFunction")).map(([, m]) => m).map(
     (m: any) => m.Properties.ScalingConfig.MaximumConcurrency
   );
 
@@ -73,7 +73,7 @@ describe("devAgentWorkerConcurrency, synth", () => {
     expect(mappingConcurrency(t)).toEqual([120]);
     const json = t.toJSON();
     for (const [id, m] of Object.entries(json.Resources) as [string, any][]) {
-      if (m.Type === "AWS::Lambda::EventSourceMapping") m.Properties.ScalingConfig.MaximumConcurrency = 50;
+      if (m.Type === "AWS::Lambda::EventSourceMapping" && !id.startsWith("MailFunction")) m.Properties.ScalingConfig.MaximumConcurrency = 50;
       json.Resources[id] = m;
     }
     expect(json).toEqual(base);

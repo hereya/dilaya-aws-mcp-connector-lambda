@@ -6,6 +6,7 @@ import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as path from "path";
 import type { StackContext } from "./context";
+import { createMailPoller } from "./mail-poller";
 
 /**
  * Personal mailboxes ("Mails"): the MAIL Lambda and the KMS key that protects the mailbox secrets (app passwords).
@@ -36,13 +37,12 @@ import type { StackContext } from "./context";
  * (nothing invokes it until a connector with the mail module calls it). Both arrive in the same release when the
  * connector pins this package version; a connector on an older package finds no function (→ 503 MAIL_NOT_CONFIGURED).
  *
- * TODO(mail PR 3): the poller lands in this same function — then (and only then) it gets an EventBridge schedule /
- * SQS source and the Data API + registry read grants it needs to read `_mail` itself (mirroring the connector's
- * SigV4 execute-api grant + capability secret). PR 2 needs none: the main Lambda passes the stored row + its sealed
- * envelope in the request.
+ * The POLLER (mail PR 3) runs in this same function: ./mail-poller.ts adds its schedule, its queue and the read /
+ * write grants on `_mail` it needs (to this function only — the connector role gains nothing there).
  */
 export const MAIL_HANDLER = "mailbox-handler.handler";
-export const MAIL_TIMEOUT = cdk.Duration.seconds(30);
+/** 60 s: a poll run spends at most ~45 s on IMAP (connector src/mail/poll/live.ts); a probe still answers within 20 s. */
+export const MAIL_TIMEOUT = cdk.Duration.seconds(60);
 export const MAIL_MEMORY_MB = 512;
 export const MAIL_CONTEXT_KEYS = ["org", "owner_sub", "mailbox_id"] as const;
 
@@ -83,9 +83,9 @@ export function createMailLambda(stack: cdk.Stack, ctx: StackContext): void {
     handler: MAIL_HANDLER,
     code: lambda.Code.fromAsset(path.join(ctx.hereyaProjectRootDir, "dist")), // the connector's asset
     memorySize: MAIL_MEMORY_MB,
-    timeout: MAIL_TIMEOUT, // the probe's own deadline is 10 s; the connector stops waiting at 20 s
+    timeout: MAIL_TIMEOUT, // the probe's own deadline is 10 s (the connector stops waiting at 20 s); a poll run ~45 s
     logGroup,
-    description: "Dilaya personal mailboxes: IMAP (test / connect / folders), invoked by the connector",
+    description: "Dilaya personal mailboxes: IMAP (test / connect / folders, invoked by the connector) + the poller",
     // Its OWN environment — never the connector's. No VPC: the connector's Handler has none (outbound internet).
     environment: { MAIL_KMS_KEY_ID: key.keyId },
   });
@@ -110,4 +110,6 @@ export function createMailLambda(stack: cdk.Stack, ctx: StackContext): void {
       alarmDescription: "Dilaya mails: MailFunction Lambda Errors >= 1 in 5 min (baseline is 0; an IMAP refusal is an answer, not an error).",
     })
   );
+
+  createMailPoller(stack, ctx, mailFn, MAIL_TIMEOUT); // last: new resources + the mail Lambda's own grants and env
 }

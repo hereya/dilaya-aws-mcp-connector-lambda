@@ -129,9 +129,7 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createAppStateTable(this, ctx);
     grantCognitoProvisioning(this, ctx);
 
-    // -----------------------------------------------------------------------
-    // Custom domain + DNS
-    // -----------------------------------------------------------------------
+    // --- Custom domain + DNS ---
 
     const { customDomain, customDomainZone } = ctx;
     if (customDomain && customDomainZone) {
@@ -217,6 +215,6 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createAppUiFrame(this, ctx); // last: inert unless appUiFrame=true (then new resources, one bucket statement, one env var)
     grantConnectorAppLlmBedrock(this, ctx); // last: on an EU pod two connector statements (Bedrock Haiku); appLlmProvider=openai adds one env var
     createNotifyScheduler(this, ctx); // last: scheduled notifications (EventBridge Scheduler group + invoke role, three connector statements, two env vars)
-    createMailLambda(this, ctx); // last: personal mailboxes (KMS key + mail Lambda + alarm, two connector statements, two env vars)
+    createMailLambda(this, ctx); // last: personal mailboxes (KMS key + mail Lambda + its poller: schedule, queue, alarms; two connector statements, no connector env var)
   }
 }
