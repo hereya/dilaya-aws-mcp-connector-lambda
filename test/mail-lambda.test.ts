@@ -1,0 +1,101 @@
+// Personal mailboxes (lib/stack/mail-lambda.ts): the KMS key, the mail Lambda, and WHO may do WHAT with them —
+// the connector encrypts (GenerateDataKey) and invokes, only the mail Lambda decrypts, both bound to the context keys.
+import { Match, Template } from "aws-cdk-lib/assertions";
+import { useStackFixture } from "./core-alarms/helpers";
+import { MAIL_HANDLER, mailFunctionName } from "../lib/stack/mail-lambda";
+
+const CONDITIONS = {
+  "ForAllValues:StringEquals": { "kms:EncryptionContextKeys": ["org", "owner_sub", "mailbox_id"] },
+  Null: { "kms:EncryptionContext:org": "false", "kms:EncryptionContext:owner_sub": "false", "kms:EncryptionContext:mailbox_id": "false" },
+};
+
+function logicalId(t: Template, type: string, match: (props: any) => boolean): string {
+  const found = Object.entries(t.findResources(type)).filter(([, r]: [string, any]) => match(r.Properties ?? {}));
+  expect(found).toHaveLength(1);
+  return found[0]![0];
+}
+
+/** Every statement of every inline policy attached to the role of this function. */
+function statementsOf(t: Template, fnId: string): any[] {
+  const fn = t.toJSON().Resources[fnId];
+  const roleId = fn.Properties.Role["Fn::GetAtt"][0];
+  return Object.values(t.findResources("AWS::IAM::Policy"))
+    .filter((p: any) => JSON.stringify(p.Properties.Roles).includes(`"${roleId}"`))
+    .flatMap((p: any) => p.Properties.PolicyDocument.Statement);
+}
+const actionsOf = (s: any): string[] => [].concat(s.Action);
+const refersTo = (s: any, id: string) => JSON.stringify(s.Resource).includes(`"${id}"`);
+
+describe("the mail Lambda and its key", () => {
+  const template = useStackFixture("connector-mail-", "MailStack", { clearOptionalEnv: true });
+  let t: Template;
+  let keyId: string, mailId: string, handlerId: string;
+  beforeAll(() => {
+    t = template();
+    keyId = logicalId(t, "AWS::KMS::Key", (p) => /mailbox secrets/.test(p.Description ?? ""));
+    mailId = logicalId(t, "AWS::Lambda::Function", (p) => p.Handler === MAIL_HANDLER);
+    handlerId = logicalId(t, "AWS::Lambda::Function", (p) => !!p.Environment?.Variables?.COGNITO_TRIGGER_LAMBDA_ARNS);
+  });
+
+  test("the key: symmetric, rotation on, retained on delete and replace", () => {
+    const k = t.toJSON().Resources[keyId];
+    expect(k.Properties.EnableKeyRotation).toBe(true);
+    expect(k.Properties.KeySpec ?? "SYMMETRIC_DEFAULT").toBe("SYMMETRIC_DEFAULT");
+    expect(k.DeletionPolicy).toBe("Retain");
+    expect(k.UpdateReplacePolicy).toBe("Retain");
+  });
+
+  test("the function: the connector's runtime and asset, 30 s, its own env (the key only), no VPC", () => {
+    const fns = t.toJSON().Resources;
+    const mail = fns[mailId].Properties;
+    const main = fns[handlerId].Properties;
+    expect(mail.Runtime).toBe(main.Runtime);
+    expect(mail.Code).toEqual(main.Code); // the SAME dist asset
+    expect(mail.Timeout).toBe(30);
+    expect(mail.MemorySize).toBeGreaterThanOrEqual(256);
+    expect(mail.Environment.Variables).toEqual({ MAIL_KMS_KEY_ID: { Ref: keyId } });
+    expect(mail.VpcConfig).toBeUndefined();
+    expect(main.VpcConfig).toBeUndefined();
+  });
+
+  test("the connector: GenerateDataKey (context-bound) + Invoke of the mail Lambda; it can NEVER decrypt with the key", () => {
+    const stmts = statementsOf(t, handlerId);
+    const onKey = stmts.filter((s) => refersTo(s, keyId));
+    expect(onKey).toHaveLength(1);
+    expect(actionsOf(onKey[0])).toEqual(["kms:GenerateDataKey"]);
+    expect(onKey[0].Condition).toEqual(CONDITIONS);
+    expect(stmts.filter((s) => actionsOf(s).includes("kms:Decrypt") && refersTo(s, keyId))).toHaveLength(0);
+    const invoke = stmts.filter((s) => refersTo(s, mailId));
+    expect(invoke).toHaveLength(1);
+    expect(actionsOf(invoke[0])).toEqual(["lambda:InvokeFunction"]);
+  });
+
+  test("NO connector env var (4 KB budget): the names are the ones the connector derives from the stack name", () => {
+    const env = t.toJSON().Resources[handlerId].Properties.Environment.Variables;
+    expect(Object.keys(env).filter((k) => k.startsWith("MAIL_"))).toEqual([]);
+    expect(env.APP_CRON_GROUP_NAME).toBe("MailStack-app-crons"); // what the connector strips to get the stack
+    expect(t.toJSON().Resources[mailId].Properties.FunctionName).toBe("MailStack-mailbox");
+    t.hasResourceProperties("AWS::KMS::Alias", { AliasName: "alias/MailStack-mail-secrets", TargetKeyId: Match.objectLike({ "Fn::GetAtt": [keyId, "Arn"] }) });
+    expect(mailFunctionName("p-" + "e".repeat(36)).length).toBeLessThanOrEqual(64); // prod-length stack name
+    expect(() => mailFunctionName("x".repeat(60))).toThrow();
+  });
+
+  test("the mail Lambda: Decrypt only (context-bound) — no GenerateDataKey, no Data API, no table", () => {
+    const stmts = statementsOf(t, mailId);
+    expect(stmts.map(actionsOf)).toEqual([["kms:Decrypt"]]);
+    expect(refersTo(stmts[0], keyId)).toBe(true);
+    expect(stmts[0].Condition).toEqual(CONDITIONS);
+  });
+
+  test("nobody else may invoke it: no resource policy on the mail Lambda", () => {
+    const perms = Object.values(t.findResources("AWS::Lambda::Permission")).filter((p: any) => JSON.stringify(p.Properties.FunctionName).includes(`"${mailId}"`));
+    expect(perms).toHaveLength(0);
+  });
+
+  test("an Errors alarm on the mail Lambda", () => {
+    t.hasResourceProperties("AWS::CloudWatch::Alarm", {
+      MetricName: "Errors",
+      Dimensions: Match.arrayWith([Match.objectLike({ Value: { Ref: mailId } })]),
+    });
+  });
+});

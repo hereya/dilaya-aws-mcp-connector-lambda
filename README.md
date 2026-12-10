@@ -651,6 +651,24 @@ from its static-assets bucket (OAC). A `g` with no entry → 503 at the edge. Ab
 function (golden a–g). Prerequisites on the CA side (not in this package yet): a CA static bucket whose
 policy admits this account's distributions, and the CA pod checking the same `appContentOriginSecret`.
 
+## Personal mailboxes: the mail Lambda and its KMS key (always on)
+
+`lib/stack/mail-lambda.ts` creates a symmetric KMS key `MailSecretsKey` (rotation on, **retained** on
+delete / replace, alias `alias/<stack>-mail-secrets`) and a `MailFunction` Lambda named `<stack>-mailbox`,
+built from the connector's own `dist` asset with handler `mailbox-handler.handler` (Node 24 like the
+Handler, 512 MB, 30 s, no VPC — like the Handler — so outbound IMAP 993 goes straight out), its own log
+group (2 years) and an Errors ≥ 1 / 5 min alarm. It runs every IMAP call of the connector's personal
+mailboxes (test, connect, folder refresh), invoked synchronously by the Handler.
+
+- **Who can decrypt**: only the mail Lambda (`kms:Decrypt`). The Handler gets `kms:GenerateDataKey` only
+  (envelope encryption at connect) and `lambda:InvokeFunction` on the mail Lambda. Both KMS grants require
+  the encryption context keys to be exactly `org`, `owner_sub`, `mailbox_id` (`ForAllValues` + `Null`).
+- **No connector env var** (4 KB budget): the connector derives the function name and the key alias from
+  the stack name (`APP_CRON_GROUP_NAME` minus `-app-crons`), as for the notification scheduler. The mail
+  Lambda's own environment carries `MAIL_KMS_KEY_ID` only.
+- Before the connector bundle ships `mailbox-handler.handler`, the function sits idle (nothing invokes it).
+- Not yet: the poller (schedule / queue, Data API + registry grants) — next mail PR.
+
 ## The integrated dev agent's worker: `devAgentWorker` (off by default)
 
 `devAgentWorker=true` (`lib/stack/dev-agent-worker.ts`) creates an SQS **FIFO** queue
