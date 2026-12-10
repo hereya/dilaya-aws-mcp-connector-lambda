@@ -651,6 +651,33 @@ from its static-assets bucket (OAC). A `g` with no entry → 503 at the edge. Ab
 function (golden a–g). Prerequisites on the CA side (not in this package yet): a CA static bucket whose
 policy admits this account's distributions, and the CA pod checking the same `appContentOriginSecret`.
 
+## Personal mailboxes: the mail Lambda and its KMS key (always on)
+
+`lib/stack/mail-lambda.ts` creates a symmetric KMS key `MailSecretsKey` (rotation on, **retained** on
+delete / replace, alias `alias/<stack>-mail-secrets`) and a `MailFunction` Lambda named `<stack>-mailbox`,
+built from the connector's own `dist` asset with handler `mailbox-handler.handler` (Node 24 like the
+Handler, 512 MB, 60 s, no VPC — like the Handler — so outbound IMAP 993 goes straight out), its own log
+group (2 years) and an Errors ≥ 1 / 5 min alarm. It runs every IMAP call of the connector's personal
+mailboxes (test, connect, folder refresh), invoked synchronously by the Handler.
+
+- **Who can decrypt**: only the mail Lambda (`kms:Decrypt`). The Handler gets `kms:GenerateDataKey` only
+  (envelope encryption at connect) and `lambda:InvokeFunction` on the mail Lambda. Both KMS grants require
+  the encryption context keys to be exactly `org`, `owner_sub`, `mailbox_id` (`ForAllValues` + `Null`).
+- **No connector env var** (4 KB budget): the connector derives the function name and the key alias from
+  the stack name (`APP_CRON_GROUP_NAME` minus `-app-crons`), as for the notification scheduler. The mail
+  Lambda's own environment carries `MAIL_KMS_KEY_ID` and the poller's names (below).
+- Before the connector bundle ships `mailbox-handler.handler`, the function sits idle (nothing invokes it).
+- **The poller** (`lib/stack/mail-poller.ts`, same function): an EventBridge rule every 5 min sends
+  `{ "__dilaya": "mail-poll" }` to the mail Lambda, which fans out one message `{ org, mailbox_id }` per due
+  mailbox to `MailPollQueue` (standard, SQS-managed encryption, TLS only, visibility 6× the timeout, 15 min
+  retention, no DLQ — a missed poll is the next tick's); the queue feeds the same function (batch 1,
+  `maxConcurrency` 5 — caps the poll path without capping the console's synchronous probes). The mail
+  Lambda's own grants: `execute-api:Invoke` on the Data API's `POST /query` + `POST /batch-execute` only,
+  the capability secret (read), registry `GetItem` only, app-state `GetItem` on the single row
+  `mailpoll#orgs` (`dynamodb:LeadingKeys`), `sqs:SendMessage` on its queue. Its env: `awsRegion`,
+  `dataApiUrl`, `registryTableName`, `capabilitySecretArn` (the secret's name), `APP_STATE_TABLE`,
+  `MAIL_POLL_QUEUE_URL`. The connector role gains nothing. Alarm: the queue's oldest message ≥ 10 min, twice.
+
 ## The integrated dev agent's worker: `devAgentWorker` (off by default)
 
 `devAgentWorker=true` (`lib/stack/dev-agent-worker.ts`) creates an SQS **FIFO** queue

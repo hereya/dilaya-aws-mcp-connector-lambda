@@ -66,6 +66,7 @@ import { createEdgeAlarms } from "./stack/alarms/edge";
 import { createAppUiFrame } from "./stack/app-ui-frame";
 import { grantConnectorAppLlmBedrock } from "./stack/app-llm-bedrock";
 import { createNotifyScheduler } from "./stack/notify-scheduler";
+import { createMailLambda } from "./stack/mail-lambda";
 
 /**
  * The connector's deploy stack, as an ordered list of build steps.
@@ -128,9 +129,7 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createAppStateTable(this, ctx);
     grantCognitoProvisioning(this, ctx);
 
-    // -----------------------------------------------------------------------
-    // Custom domain + DNS
-    // -----------------------------------------------------------------------
+    // --- Custom domain + DNS ---
 
     const { customDomain, customDomainZone } = ctx;
     if (customDomain && customDomainZone) {
@@ -216,5 +215,6 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createAppUiFrame(this, ctx); // last: inert unless appUiFrame=true (then new resources, one bucket statement, one env var)
     grantConnectorAppLlmBedrock(this, ctx); // last: on an EU pod two connector statements (Bedrock Haiku); appLlmProvider=openai adds one env var
     createNotifyScheduler(this, ctx); // last: scheduled notifications (EventBridge Scheduler group + invoke role, three connector statements, two env vars)
+    createMailLambda(this, ctx); // last: personal mailboxes (KMS key + mail Lambda + its poller: schedule, queue, alarms; two connector statements, no connector env var)
   }
 }

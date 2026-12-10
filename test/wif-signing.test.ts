@@ -3,6 +3,10 @@ import { Match, Template } from "aws-cdk-lib/assertions";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+
+/** The stack's KMS keys other than the mail-secrets key (lib/stack/mail-lambda.ts, always present). */
+const wifKeyCount = (t: Template): number =>
+  Object.values(t.findResources("AWS::KMS::Key")).filter((r: any) => !/mailbox secrets/.test(r.Properties?.Description ?? "")).length;
 import { DilayaConnectorLambdaStack } from "../lib/dilaya-aws-mcp-connector-lambda-stack";
 
 const PRIMARY_ARN = `arn:aws:kms:eu-west-1:123456789012:key/mrk-${"a".repeat(32)}`;
@@ -60,7 +64,7 @@ const rolesOf = (t: Template): unknown[] =>
 describe("WIF signing key, primary pod", () => {
   it("is an asymmetric multi-Region RSA_2048 SIGN_VERIFY key, administered by the root, retained", () => {
     const t = synth({});
-    t.resourceCountIs("AWS::KMS::Key", 1);
+    expect(wifKeyCount(t)).toBe(1); // the mail-secrets key (lib/stack/mail-lambda.ts) is another story
     t.resourceCountIs("AWS::KMS::ReplicaKey", 0);
     t.hasResource("AWS::KMS::Key", {
       Properties: { KeySpec: "RSA_2048", KeyUsage: "SIGN_VERIFY", MultiRegion: true, KeyPolicy: ROOT_ONLY },
@@ -109,7 +113,7 @@ describe("WIF signing key, secondary pod", () => {
 
   it("replicates the primary key, retained, and never creates a primary", () => {
     const t = ca();
-    t.resourceCountIs("AWS::KMS::Key", 0);
+    expect(wifKeyCount(t)).toBe(0); // the mail-secrets key (lib/stack/mail-lambda.ts) is another story
     t.hasResource("AWS::KMS::ReplicaKey", {
       Properties: { PrimaryKeyArn: PRIMARY_ARN, KeyPolicy: ROOT_ONLY },
       DeletionPolicy: "Retain",
@@ -133,9 +137,9 @@ describe("WIF signing key, secondary pod", () => {
 
   it("without the param: no key, no env, no grant", () => {
     const t = synth(SECONDARY, "ca-central-1");
-    t.resourceCountIs("AWS::KMS::Key", 0);
+    expect(wifKeyCount(t)).toBe(0); // the mail-secrets key (lib/stack/mail-lambda.ts) is another story
     t.resourceCountIs("AWS::KMS::ReplicaKey", 0);
-    t.resourceCountIs("AWS::KMS::Alias", 0);
+    expect(Object.values(t.findResources("AWS::KMS::Alias")).filter((r: any) => !String(r.Properties.AliasName).endsWith("-mail-secrets"))).toHaveLength(0);
     expect(handlerEnv(t).WIF_KMS_KEY_ID).toBeUndefined();
     expect(kmsStatements(t)).toEqual([]);
   });
