@@ -44,4 +44,13 @@ describe("app pushes go through the connector", () => {
     const keys = Object.values(routes).map((r) => r.Properties.RouteKey);
     expect(keys).toContain("ANY /o/{orgId}/{app}/agenda/{proxy+}");
   });
+
+  it("exposes the capability-authenticated member-mails gateway route, with no authorizer, apart from the mail one", () => {
+    const routes = Object.values(template.findResources("AWS::ApiGatewayV2::Route"));
+    const keys = routes.map((r) => r.Properties.RouteKey);
+    expect(keys).toContain("ANY /o/{orgId}/{app}/mail/{proxy+}");
+    const route = routes.find((r) => r.Properties.RouteKey === "ANY /o/{orgId}/{app}/member-mails/{proxy+}");
+    expect(route?.Properties.AuthorizationType).toBe("NONE");
+    expect(route?.Properties.AuthorizerId).toBeUndefined();
+  });
 });

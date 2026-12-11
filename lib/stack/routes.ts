@@ -207,9 +207,9 @@ export function createRoutes(stack: cdk.Stack, ctx: StackContext): void {
   // removes a sign-in user; the connector holds the Cognito grant the app
   // role never had. Same DILAYA_CAPABILITY self-auth.
   httpApi.addRoutes({ path: "/o/{orgId}/{app}/users/{proxy+}", methods: [apigwv2.HttpMethod.ANY], integration: lambdaIntegration });
-  // Public app-PUSH (t_aca40025dada) and app-AGENDA (Agenda Dilaya PR 6) gateways: a backend's push.send / agenda.* — capability self-auth.
-  httpApi.addRoutes({ path: "/o/{orgId}/{app}/push/{proxy+}", methods: [apigwv2.HttpMethod.ANY], integration: lambdaIntegration });
-  httpApi.addRoutes({ path: "/o/{orgId}/{app}/agenda/{proxy+}", methods: [apigwv2.HttpMethod.ANY], integration: lambdaIntegration });
+  // Public app-PUSH (t_aca40025dada), app-AGENDA (Agenda Dilaya PR 6) and MEMBER-MAILS gateways: a backend's push.send / agenda.* / memberMails.* — capability self-auth.
+  for (const door of ["push", "agenda", "member-mails"])
+    httpApi.addRoutes({ path: `/o/{orgId}/{app}/${door}/{proxy+}`, methods: [apigwv2.HttpMethod.ANY], integration: lambdaIntegration });
 
   // Public org-events webhook (NO JWT authorizer). dilaya.eu (the connect
   // AS) POSTs here on each org modification to invalidate the connector's
