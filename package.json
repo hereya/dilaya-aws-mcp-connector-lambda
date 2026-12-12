@@ -11,18 +11,18 @@
     "cdk": "cdk"
   },
   "devDependencies": {
-    "@aws-sdk/client-route-53-domains": "^3.1127.0",
+    "@aws-sdk/client-route-53-domains": "^3.1189.0",
     "@types/jest": "^30",
-    "@types/node": "^24.10.1",
-    "aws-cdk": "2.1149.0",
+    "@types/node": "^24.19.5",
+    "aws-cdk": "2.1150.0",
     "jest": "^30",
-    "ts-jest": "^29",
+    "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "typescript": "~5.9.3"
   },
   "dependencies": {
-    "aws-cdk-lib": "^2.278.0",
-    "constructs": "^10.0.0"
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1"
   },
   "overrides": {
     "glob": "^14.0.6",
