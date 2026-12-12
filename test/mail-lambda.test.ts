@@ -2,7 +2,7 @@
 // the connector encrypts (GenerateDataKey) and invokes, only the mail Lambda decrypts, both bound to the context keys.
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { useStackFixture } from "./core-alarms/helpers";
-import { MAIL_HANDLER, mailFunctionName } from "../lib/stack/mail-lambda";
+import { MAIL_HANDLER, MAIL_MS_OAUTH_PARAM, mailFunctionName } from "../lib/stack/mail-lambda";
 
 const CONDITIONS = {
   "ForAllValues:StringEquals": { "kms:EncryptionContextKeys": ["org", "owner_sub", "mailbox_id"] },
@@ -83,11 +83,21 @@ describe("the mail Lambda and its key", () => {
     expect(() => mailFunctionName("x".repeat(60))).toThrow();
   });
 
-  test("the mail Lambda: Decrypt (context-bound) is its ONLY right on the key — never GenerateDataKey (the poller's grants: ./mail-poller.test.ts)", () => {
+  test("the mail Lambda: Decrypt + GenerateDataKey (a rotated Microsoft refresh token), both context-bound, are its only rights on the key", () => {
     const onKey = statementsOf(t, mailId).filter((s) => refersTo(s, keyId));
-    expect(onKey.map(actionsOf)).toEqual([["kms:Decrypt"]]);
-    expect(onKey[0].Condition).toEqual(CONDITIONS);
-    expect(statementsOf(t, mailId).filter((s) => actionsOf(s).some((a) => /^kms:(GenerateDataKey|Encrypt)/.test(a)))).toHaveLength(0);
+    expect(onKey.map(actionsOf)).toEqual([["kms:Decrypt"], ["kms:GenerateDataKey"]]);
+    for (const s of onKey) expect(s.Condition).toEqual(CONDITIONS);
+    expect(statementsOf(t, mailId).filter((s) => actionsOf(s).some((a) => /^kms:Encrypt/.test(a)))).toHaveLength(0);
+  });
+
+  test("the Microsoft app's parameter: GetParameter on that ONE name for both functions; the mail Lambda opens it through SSM only", () => {
+    for (const id of [handlerId, mailId]) {
+      const get = statementsOf(t, id).filter((s) => JSON.stringify(s.Resource).includes(`parameter${MAIL_MS_OAUTH_PARAM}`));
+      expect(get.map(actionsOf)).toEqual([["ssm:GetParameter"]]);
+    }
+    const via = statementsOf(t, mailId).filter((s) => actionsOf(s).includes("kms:Decrypt") && s.Resource === "*");
+    expect(via).toHaveLength(1);
+    expect(JSON.stringify(via[0].Condition)).toContain("kms:ViaService");
   });
 
   test("nobody else may invoke it: its only resource policy is the poll tick's (EventBridge, that rule)", () => {
