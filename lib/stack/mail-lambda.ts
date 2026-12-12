@@ -18,7 +18,9 @@ import { createMailPoller } from "./mail-poller";
  * WHO CAN DO WHAT with the key (envelope encryption: a KMS data key per secret, AES-256-GCM locally):
  *   - main Lambda: kms:GenerateDataKey ONLY — it encrypts at connect time (where it holds the typed password anyway)
  *     and can NEVER decrypt a stored secret;
- *   - mail Lambda: kms:Decrypt ONLY — the one place a stored password is in clear, for the duration of one login.
+ *   - mail Lambda: kms:Decrypt — the one place a stored password is in clear, for the duration of one login — and
+ *     kms:GenerateDataKey for ONE case: re-sealing a Microsoft mailbox's ROTATED refresh token (it holds it in clear
+ *     right after the refresh anyway; it could already decrypt, so nothing new becomes readable).
  * Both conditioned on the encryption context being exactly { org, owner_sub, mailbox_id } (all three present, no
  * other key). Only the main Lambda may invoke the mail Lambda.
  *
@@ -62,6 +64,10 @@ export function mailContextConditions(): Record<string, Record<string, unknown>>
   };
 }
 
+/** The Microsoft sign-in app's SecureString (client id + secret), read by the connector and the mail Lambda; absent =
+ *  Microsoft mailboxes stay off (connector src/mail/oauth/ms-config.ts — same default name). */
+export const MAIL_MS_OAUTH_PARAM = "/dilaya/mail/microsoft-oauth";
+
 export function createMailLambda(stack: cdk.Stack, ctx: StackContext): void {
   const key = new kms.Key(stack, "MailSecretsKey", {
     description: "Dilaya personal mailboxes: envelope key of the stored mailbox secrets",
@@ -92,6 +98,15 @@ export function createMailLambda(stack: cdk.Stack, ctx: StackContext): void {
 
   mailFn.addToRolePolicy(
     new iam.PolicyStatement({ actions: ["kms:Decrypt"], resources: [key.keyArn], conditions: mailContextConditions() })
+  );
+  mailFn.addToRolePolicy(
+    new iam.PolicyStatement({ actions: ["kms:GenerateDataKey"], resources: [key.keyArn], conditions: mailContextConditions() })
+  );
+  // The Microsoft app's parameter: GetParameter on that ONE name (both functions), its SecureString opened through SSM only.
+  const msParam = `arn:aws:ssm:${stack.region}:${stack.account}:parameter${MAIL_MS_OAUTH_PARAM}`;
+  for (const f of [mailFn, ctx.fn]) f.addToRolePolicy(new iam.PolicyStatement({ actions: ["ssm:GetParameter"], resources: [msParam] }));
+  mailFn.addToRolePolicy(
+    new iam.PolicyStatement({ actions: ["kms:Decrypt"], resources: ["*"], conditions: { StringEquals: { "kms:ViaService": `ssm.${stack.region}.amazonaws.com` } } })
   );
 
   // The connector: encrypt (GenerateDataKey, through the alias) and invoke the mail Lambda — nothing else, no env var.
