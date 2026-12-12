@@ -67,6 +67,7 @@ import { createAppUiFrame } from "./stack/app-ui-frame";
 import { grantConnectorAppLlmBedrock } from "./stack/app-llm-bedrock";
 import { createNotifyScheduler } from "./stack/notify-scheduler";
 import { createMailLambda } from "./stack/mail-lambda";
+import { createInboundMail } from "./stack/inbound-mail";
 
 /**
  * The connector's deploy stack, as an ordered list of build steps.
@@ -96,9 +97,7 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createCapabilityAlarm(this, ctx);
     createAlarmRelay(this, ctx);
 
-    // Every function that gets an Errors/Throttles alarm at the end of the
-    // stack. Collected as they are built because several are created inside
-    // feature-conditional blocks and would otherwise be out of scope there.
+    // Functions alarmed (Errors/Throttles) at the end: collected as built, several live in feature-conditional blocks.
     ctx.monitoredFunctions.push({ label: "Handler", fn: ctx.fn });
 
     attachDependencyPolicies(this, ctx);
@@ -216,5 +215,6 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     grantConnectorAppLlmBedrock(this, ctx); // last: on an EU pod two connector statements (Bedrock Haiku); appLlmProvider=openai adds one env var
     createNotifyScheduler(this, ctx); // last: scheduled notifications (EventBridge Scheduler group + invoke role, three connector statements, two env vars)
     createMailLambda(this, ctx); // last: personal mailboxes (KMS key + mail Lambda + its poller: schedule, queue, alarms; two connector statements, no connector env var)
+    createInboundMail(this, ctx); // last: app addresses (SES receiving), inert unless inboundMail=true (then new resources + one connector statement)
   }
 }

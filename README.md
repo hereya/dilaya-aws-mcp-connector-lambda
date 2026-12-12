@@ -678,6 +678,24 @@ mailboxes (test, connect, folder refresh), invoked synchronously by the Handler.
   `dataApiUrl`, `registryTableName`, `capabilitySecretArn` (the secret's name), `APP_STATE_TABLE`,
   `MAIL_POLL_QUEUE_URL`. The connector role gains nothing. Alarm: the queue's oldest message ≥ 10 min, twice.
 
+## App addresses (inbound mail): `inboundMail` (off by default)
+
+`inboundMail=true` (primary pod with `appContentDomain` + `appContentZoneId`; refused at synth otherwise) lets apps
+RECEIVE mail at `<app>-<orgslug>[+<token>]@in.<appContentDomain>` through Amazon SES receiving
+(`lib/stack/inbound-mail.ts`):
+
+- an SES domain identity for `in.<appContentDomain>`, verified by Easy DKIM (three CNAMEs in the content zone), and
+  its MX `10 inbound-smtp.<region>.amazonaws.com` (the region must be one where SES receives mail);
+- one receipt rule set, made ACTIVE by a custom resource (one active set per account and region; deactivated on
+  delete), with one rule on the exact domain: spam/virus scan, the raw message stored under `raw/` in an encrypted,
+  private bucket that expires objects after 30 days, then the connector invoked asynchronously with the SES event;
+- `s3:GetObject` on `raw/*` of that bucket for the connector (one statement appended), and the Lambda permission for SES.
+
+No connector env var: the connector derives the bucket (`<stack, lower-cased>-mail-in`) and the domain
+(`in.<APP_CONTENT_DOMAIN>`). Which address belongs to which app, whether that app accepts mail, threading and storage
+are the connector's; an address nobody enabled is dropped there, never bounced. Absent → nothing is created (the
+golden templates are byte-identical).
+
 ## The integrated dev agent's worker: `devAgentWorker` (off by default)
 
 `devAgentWorker=true` (`lib/stack/dev-agent-worker.ts`) creates an SQS **FIFO** queue
