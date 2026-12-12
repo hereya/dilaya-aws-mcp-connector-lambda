@@ -64,3 +64,23 @@ describe("apphost router — percent-encoded paths meet the same 404 rules", () 
     expect((await handler(withCookie("/%2Eenv"))).uri).toBe(`/o/${ORG}/shop/site/%2Eenv`);
   });
 });
+
+// t_router_regex_limit: a scanner sent a site a 1.3 kB path
+// with ~200 escapes; the old global /%..{2}/g replace hit CloudFront's regex
+// instruction limit and the function crashed (503 + FunctionExecutionErrors).
+describe("apphost router — a long, escape-heavy scanner path", () => {
+  const probe =
+    "/(X(A))/sdPH:%25E2%2580%259D,1)" + "%25E2%2580%25A8End%2520Sub".repeat(40) +
+    "%27/.../.../.../Windows/WinSxS/default.aspx/" + "s".repeat(40) + "/..";
+  it("gets the edge 404, and the decoding stays bounded and correct", async () => {
+    for (const site of [closed, open]) {
+      const { handler } = makeHandler(site);
+      expect((await handler(req(HOST, probe))).statusCode).toBe(404);
+    }
+  });
+  it("a malformed escape next to a valid one still decodes pair by pair", async () => {
+    const { handler } = makeHandler(open);
+    expect((await handler(req(HOST, "/x%ZZ/%2Eenv"))).statusCode).toBe(404);
+    expect((await handler(req(HOST, "/x%E0%A4/%252Egit/config"))).statusCode).toBe(404);
+  });
+});

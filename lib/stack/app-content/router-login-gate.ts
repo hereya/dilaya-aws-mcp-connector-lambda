@@ -40,7 +40,12 @@
 // and serves the same path — a scanner did exactly that on 13/10. Two passes,
 // as deep as the origin chain decodes (API Gateway, then the app); pair by
 // pair, so a malformed escape elsewhere cannot switch the decoding off; and
-// only for these tests — routing keeps request.uri untouched.
+// only for these tests — routing keeps request.uri untouched. No global
+// /%..{2}/g replace (t_router_regex_limit, 12/12): on a 1.3 kB scanner path
+// with ~200 escapes it hit CloudFront's regex instruction limit and the
+// function crashed (503, FunctionExecutionErrors alarm). Whole-string
+// decodeURIComponent first; only a malformed path falls back to a split on
+// '%' with a fixed two-char test per piece.
 // The QUERY form is folded into the fragment at the edge too (t_login_query_to_fragment,
 // 0.1.110): the fragment above only covers the 302s the platform issues, and a
 // site closed by its OWN code (rap-connect, the legacy enforce:false contract)
@@ -61,7 +66,17 @@
 export const LOGIN_GATE_BRANCH = `  var ck = request.cookies || {};
   var anon = !ck['dilaya_id_token'] && !ck['hereya_id_token'] && !ck['dilaya_agent'];
   var du = uri;
-  for (var d = 0; d < 2; d++) du = du.replace(/%[0-9a-fA-F]{2}/g, function (m) { try { return decodeURIComponent(m); } catch (x) { return m; } });
+  for (var d = 0; d < 2 && du.indexOf('%') >= 0; d++) {
+    try { du = decodeURIComponent(du); } catch (x) {
+      var pp = du.split('%'), dd = pp[0];
+      for (var j = 1; j < pp.length; j++) {
+        var hh = pp[j].substring(0, 2), ce = '%' + hh;
+        if (/^[0-9a-fA-F]{2}$/.test(hh)) { try { ce = decodeURIComponent(ce); } catch (y) {} dd += ce + pp[j].substring(2); }
+        else dd += '%' + pp[j];
+      }
+      du = dd;
+    }
+  }
   if (anon && (/\\/\\.(?!well-known(\\/|$))/.test(du) || /\\.(php\\d?|phtml|aspx?|jspx?|cgi|pl|cfm)$/i.test(du))) {
     return { statusCode: 404, statusDescription: 'Not Found', headers: { 'cache-control': { value: 'no-store' } } };
   }
