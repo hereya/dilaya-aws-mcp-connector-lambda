@@ -58,8 +58,10 @@ export function createInboundMail(stack: cdk.Stack, ctx: StackContext): void {
   const domain = `${INBOUND_MAIL_LABEL}.${ctx.appContentDomain}`;
 
   const identity = new ses.EmailIdentity(stack, "InboundMailIdentity", { identity: ses.Identity.domain(domain) });
+  // r.name is a TOKEN that already ends in the zone (<token>._domainkey.in.<content domain>): without the trailing
+  // dot, CDK cannot see it and appends the zone a second time (…in.<domain>.<domain>: DKIM never found).
   identity.dkimRecords.forEach((r, i) => {
-    new route53.CnameRecord(stack, `InboundMailDkim${i + 1}`, { zone, recordName: r.name, domainName: r.value });
+    new route53.CnameRecord(stack, `InboundMailDkim${i + 1}`, { zone, recordName: `${r.name}.`, domainName: r.value });
   });
   new route53.MxRecord(stack, "InboundMailMx", {
     zone,
