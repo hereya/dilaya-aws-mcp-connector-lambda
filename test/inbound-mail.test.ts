@@ -46,6 +46,13 @@ describe("app addresses (inbound mail)", () => {
         (r: any) => r.Properties.Type === "CNAME" && r.Properties.HostedZoneId === APP_CONTENT_ZONE_ID
       );
       expect(cnames).toHaveLength(3);
+      // Fully qualified (trailing dot): SES's record name already ends in the zone — never the zone appended a second time.
+      for (const r of cnames as any[]) {
+        const name = JSON.stringify(r.Properties.Name);
+        expect(name).not.toContain(`${APP_CONTENT_DOMAIN}.${APP_CONTENT_DOMAIN}`);
+        expect(name).not.toContain(`\".${APP_CONTENT_DOMAIN}`);
+        expect(name).toMatch(/\.\"\]\]\}$/);
+      }
     });
 
     test("the MX: in.<content domain> → SES inbound endpoint of the region, priority 10", () => {
