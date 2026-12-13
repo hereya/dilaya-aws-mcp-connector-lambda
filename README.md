@@ -680,7 +680,7 @@ mailboxes (test, connect, folder refresh), invoked synchronously by the Handler.
 
 ## App addresses (inbound mail): `inboundMail` (off by default)
 
-`inboundMail=true` (primary pod with `appContentDomain` + `appContentZoneId`; refused at synth otherwise) lets apps
+`inboundMail=true` (primary pod with `appContentDomain` + `appContentZoneId`, or a consuming secondary pod — below; refused at synth otherwise) lets apps
 RECEIVE mail at `<app>-<orgslug>[+<token>]@in.<appContentDomain>` through Amazon SES receiving
 (`lib/stack/inbound-mail.ts`):
 
@@ -691,8 +691,14 @@ RECEIVE mail at `<app>-<orgslug>[+<token>]@in.<appContentDomain>` through Amazon
   private bucket that expires objects after 30 days, then the connector invoked asynchronously with the SES event;
 - `s3:GetObject` on `raw/*` of that bucket for the connector (one statement appended), and the Lambda permission for SES.
 
+On a **secondary pod** consuming the primary's content zone (`appContentHostKvsArn` + `skipGlobalResources=true`),
+`inboundMail=true` creates the same resources in THAT pod's region, on its own domain
+`in-<region prefix>.<appContentDomain>` (`in-ca` for `ca-central-1`): MX to that region's SES endpoint, identity and
+DKIM in that region, its own bucket and active rule set, its own connector. The records are new names in the (global)
+content zone; the primary's are untouched. Mail to a secondary pod's orgs never transits through the primary's region.
+
 No connector env var: the connector derives the bucket (`<stack, lower-cased>-mail-in`) and the domain
-(`in.<APP_CONTENT_DOMAIN>`). Which address belongs to which app, whether that app accepts mail, threading and storage
+(`in.<APP_CONTENT_DOMAIN>` on the home region, `in-<region prefix>.<APP_CONTENT_DOMAIN>` elsewhere). Which address belongs to which app, whether that app accepts mail, threading and storage
 are the connector's; an address nobody enabled is dropped there, never bounced. Absent → nothing is created (the
 golden templates are byte-identical).
 

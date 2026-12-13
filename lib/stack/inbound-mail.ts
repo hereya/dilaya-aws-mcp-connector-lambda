@@ -21,18 +21,31 @@ import type { StackContext } from "./context";
  * NO connector env var (its environment is at its 4 KB budget, test/connector-env-size.test.ts). The names are
  * DERIVED, as for the mail Lambda (./mail-lambda.ts): the stack name is APP_CRON_GROUP_NAME minus "-app-crons", then
  *   bucket = "<stack, lower-cased>-mail-in"     (inboundMailBucketName below)
- *   domain = "in.<APP_CONTENT_DOMAIN>"         (INBOUND_MAIL_LABEL below)
+ *   domain = "<label>.<APP_CONTENT_DOMAIN>"    (inboundMailLabel below: "in" on the primary pod,
+ *            "in-<first part of the region>" on a secondary pod, e.g. in-ca for ca-central-1)
  *
  * The domain identity is verified by Easy DKIM (three CNAMEs in the same zone); SES requires a verified domain to
  * receive. The MX makes `in.<appContentDomain>` an existing DNS name, so the `*.<appContentDomain>` wildcard no longer
  * answers it: `in` is not a valid app host anyway (app hosts are `<app>-<orgslug>`).
  *
  * Only one receipt rule set can be active per account and region: the custom resource activates this one on create
- * and deactivates on delete. Primary pod only (the app-content zone lives there).
+ * and deactivates on delete. Each pod receives in its OWN region (MX, identity, bucket, rule, connector): a secondary
+ * pod that consumes the primary's edge (appContentHostKvsArn) gets its own domain in the same content zone — Route 53
+ * is global, the records are distinct names, the primary's are never touched — so its orgs' mail never transits
+ * through the primary's region.
  *
  * Last in the stack on purpose: new resources, one Lambda permission and ONE connector role statement appended.
  */
 export const INBOUND_MAIL_LABEL = "in";
+
+/** "in" on the primary pod; "in-<region prefix>" on a secondary pod (the connector derives the same, names.ts). */
+export function inboundMailLabel(region: string, secondary: boolean): string {
+  if (!secondary) return INBOUND_MAIL_LABEL;
+  if (cdk.Token.isUnresolved(region) || !/^[a-z]{2}-[a-z]+-\d$/.test(region)) {
+    throw new Error(`inboundMail on a secondary pod needs a concrete region (got ${region})`);
+  }
+  return `${INBOUND_MAIL_LABEL}-${region.split("-")[0]}`;
+}
 export const INBOUND_MAIL_PREFIX = "raw/";
 /** Raw messages are kept this long (the connector keeps what it stored in the app). */
 export const INBOUND_MAIL_RETENTION_DAYS = 30;
@@ -51,11 +64,21 @@ export function inboundMailEnabled(env: NodeJS.ProcessEnv = process.env): boolea
 
 export function createInboundMail(stack: cdk.Stack, ctx: StackContext): void {
   if (!inboundMailEnabled()) return;
-  if (!ctx.appContentDomain || ctx.appContentHostKvsArn || ctx.skipGlobalResources || !ctx.appContentZone) {
-    throw new Error("inboundMail=true needs the primary pod's app-content domain (appContentDomain + appContentZoneId)");
+  const secondary = !!(ctx.appContentHostKvsArn && ctx.skipGlobalResources && ctx.appContentZoneId);
+  if (!ctx.appContentDomain || (!secondary && (ctx.appContentHostKvsArn || ctx.skipGlobalResources || !ctx.appContentZone))) {
+    throw new Error(
+      "inboundMail=true needs the app-content domain: the primary pod's (appContentDomain + appContentZoneId) or, on a " +
+        "secondary pod, the consumed one (appContentDomain + appContentZoneId + appContentHostKvsArn)"
+    );
   }
-  const zone = ctx.appContentZone;
-  const domain = `${INBOUND_MAIL_LABEL}.${ctx.appContentDomain}`;
+  // A secondary pod has no zone object (consumer.ts only grants on its id): import it, attributes only, no lookup.
+  const zone = secondary
+    ? route53.HostedZone.fromHostedZoneAttributes(stack, "InboundMailZone", {
+        hostedZoneId: ctx.appContentZoneId!,
+        zoneName: ctx.appContentDomain,
+      })
+    : ctx.appContentZone;
+  const domain = `${inboundMailLabel(stack.region, secondary)}.${ctx.appContentDomain}`;
 
   const identity = new ses.EmailIdentity(stack, "InboundMailIdentity", { identity: ses.Identity.domain(domain) });
   // r.name is a TOKEN that already ends in the zone (<token>._domainkey.in.<content domain>): without the trailing
