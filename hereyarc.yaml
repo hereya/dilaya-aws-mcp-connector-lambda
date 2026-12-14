@@ -1,5 +1,5 @@
 name: dilaya/aws-mcp-connector-lambda
-version: 0.1.183
+version: 0.1.184
 description: "Deploy package for the multi-tenant Dilaya MCP connector: a single Lambda behind API Gateway serving ONE /mcp endpoint for every organization. The authorizer validates the single-URL connect AS token (org_ids set) instead of binding a single org at deploy time. Also serves the static, no-authorizer agent-loop, Telegram, and integration-secret setup routes (/o/{orgId}/{app}/{agent,telegram,secrets}/{proxy+}), plus the outbound MCP-connection surfaces: /mcp-connections/{proxy+} (OAuth consent + fixed DCR callback) and /o/{orgId}/{app}/mcp/{proxy+} (the capability-authenticated gateway app backends call granted external-MCP tools through — connection tokens at /dilaya/*/mcp/*, connector-only, outside the per-app boundary), plus /o/{orgId}/{app}/cron/{proxy+} (capability-authenticated app-cron gateway) and the app-cron EventBridge Scheduler layer: one schedule group ('<stack>-app-crons') + an invoke role (scheduler.amazonaws.com → app Lambdas only) that the connector passes when creating schedules (scheduler CRUD scoped to the group, PassRole pinned to the Scheduler service, per-app boundary untouched); SSM secret access is multi-tenant (/dilaya/*/apps/*), isolation enforced in code. The per-app Lambda permissions boundary additionally allows own-app integration-secret SSM reads (/dilaya/*/apps/*/secrets/*) + KMS-via-SSM decrypt — never /mail/* (app mail goes through the metered gateway). When appContentDomain is set, provisions the app-content-domain edge layer: a CloudFront distribution (*.appContentDomain, wildcard cert + DNS) with a viewer-request Function that host-routes flat vanity hosts <app>--<orgslug>.appContentDomain to the per-app site/auth routes (tagging x-dilaya-app-host), plus auth-lambda vanity-host cookie/redirect awareness — inert without appContentDomain. The auth Lambda also serves a Cognito-native WebAuthn passkey sign-in + registration (auth/passkey/*), on per app when the connector's enable-auth sets passkeys/passkey_rp_id on _auth_config. Forked from hereya/aws-mcp-app-lambda."
 visibility: private
 iac: cdk
@@ -57,11 +57,11 @@ parameters:
   # undeclared one is dropped in silence and the deploy still goes green (three
   # wasted releases, 2026-08-07). Do not rename either of these.
   telegramBotTokenParam:
-    description: "Nom du paramètre SSM portant le jeton du bot Telegram qui relaie les alarmes du connecteur (refus de jeton de capacité) — jamais le jeton lui-même. Peut pointer sur la fiche de credentials écrite par attach-telegram ({\"bot_token\":…,\"secret_token\":…}) : le relais en extrait bot_token. Vide (défaut) → aucune Lambda de relais, aucun topic, et l'alarme reste sans action comme avant. DOIT être fourni avec telegramChatId."
+    description: "Nom du paramètre SSM portant le jeton du bot Telegram qui relaie les alarmes du connecteur (refus de jeton de capacité) — jamais le jeton lui-même. Peut pointer sur la fiche de credentials écrite par attach-telegram ({\"bot_token\":…,\"secret_token\":…}) : le relais en extrait bot_token. Vide (défaut) → pas de moitié Telegram : le relais n'est construit (topic + Lambda) que si la paire Telegram OU la paire alarmInboxOrg/alarmInboxApp est complète ; sans Telegram il ne lit aucun SSM et réveille seulement l'agent (alarmes → fil console). Ni l'une ni l'autre → aucun relais, aucun topic, l'alarme reste sans action. DOIT être fourni avec telegramChatId."
     mandatory: false
     default: ""
   telegramChatId:
-    description: "Chat id Telegram prévenu quand une alarme du connecteur bascule (et quand elle se rétablit). DOIT être fourni avec telegramBotTokenParam — les deux conditionnent la création du relais."
+    description: "Chat id Telegram prévenu quand une alarme du connecteur bascule (et quand elle se rétablit). DOIT être fourni avec telegramBotTokenParam — les deux conditionnent la moitié Telegram du relais (le relais existe aussi sans elle si alarmInboxOrg/alarmInboxApp sont fournis)."
     mandatory: false
     default: ""
   # Réveil de l'agent d'exploitation sur alarme. Telegram prévient Jonatan ; ceci
@@ -78,7 +78,7 @@ parameters:
     mandatory: false
     default: ""
   alarmInboxApp:
-    description: "Nom de l'app dont l'agent code reçoit les alarmes de la plateforme (p. ex. l'app de suivi de développement). DOIT être fourni avec alarmInboxOrg — les deux conditionnent le câblage du réveil."
+    description: "Nom de l'app dont l'agent code reçoit les alarmes de la plateforme (p. ex. l'app de suivi de développement). DOIT être fourni avec alarmInboxOrg — les deux conditionnent le câblage du réveil, qui suffit à lui seul à construire le topic + le relais (sans Telegram)."
     mandatory: false
     default: ""
   # Concurrency reservations + the declared account limit (t_reserved_concurrency,

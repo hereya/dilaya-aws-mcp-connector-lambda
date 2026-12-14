@@ -413,6 +413,15 @@ Either one missing → no topic, no relay, alarm unchanged. The two names are **
 `dilaya/aws-sqlite-data`'s** on purpose: one pair of `-p` values in the connector's `release.yml`
 feeds both packages.
 
+**Telegram is optional (0.1.184, 2026-12-14).** The relay has two halves — Telegram (the pair above)
+and the ops agent's wake (`alarmInboxOrg` + `alarmInboxApp`, which also lands the alarm in the ops
+app's console thread). The topic + relay are built when **either** pair is complete; each half's right
+follows its own pair (`ssm:GetParameter` only with Telegram, `lambda:InvokeFunction` on the connector
+only with the inbox). With Telegram unset the relay never reads SSM and never fails for Telegram; a
+failed wake still fails the invocation. Neither pair → no topic, no relay, alarms without action.
+Before 0.1.184 the relay hung off the Telegram pair alone, so unsetting Telegram would have removed
+the wake too.
+
 ⚠️ **Declare before you read.** A package only receives an input listed under `parameters:` in its
 `hereyarc.yaml`; an undeclared or renamed one is dropped **in silence** and the deploy still goes
 green — three releases were burned that way on 2026-08-07. `test/alarm-relay.test.ts` pins the names
