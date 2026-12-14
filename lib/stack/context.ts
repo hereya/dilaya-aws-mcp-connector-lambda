@@ -97,7 +97,7 @@ export interface StackContext {
   capabilityRejectedAlarm: cloudwatch.Alarm;
   alarmInboxOrg: string;
   alarmInboxApp: string;
-  /** Wires an alarm to the Telegram relay in both directions; no-op when unconfigured. */
+  /** Wires an alarm to the relay (Telegram and/or ops-agent wake) in both directions; no-op when neither is configured. */
   alertOn: (alarm: cloudwatch.Alarm) => void;
   /** Every function that gets an Errors/Throttles alarm at the end of the stack. */
   monitoredFunctions: { label: string; fn: lambda.Function }[];
