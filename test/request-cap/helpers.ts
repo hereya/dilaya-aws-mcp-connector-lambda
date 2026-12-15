@@ -10,6 +10,11 @@ type CapState = {
   orgCount: number;
   edgeCount: number | undefined;
   orgCap: number | null;
+  edgeBytes: number | undefined;
+  bandwidthGb: number | null;
+  /** Hits per reduced-rate row (`orgslow#<org>#<minute>`). */
+  slow: Map<string, number>;
+  slowThrows: boolean;
   capLookupThrows: boolean;
   counterThrows: boolean;
 };
@@ -23,6 +28,10 @@ export const state: CapState =
     orgCount: 1,
     edgeCount: undefined,
     orgCap: 1_000_000,
+    edgeBytes: undefined,
+    bandwidthGb: null,
+    slow: new Map(),
+    slowThrows: false,
     capLookupThrows: false,
     counterThrows: false,
   });
@@ -45,7 +54,9 @@ export const libDynamodbMock = () => ({
         const sk = String(cmd.input?.Key?.sk || "");
         if (sk === "org") {
           if (state.capLookupThrows) return Promise.reject(new Error("registry down"));
-          return Promise.resolve({ Item: { maxRequestsMonth: state.orgCap } });
+          return Promise.resolve({
+            Item: { maxRequestsMonth: state.orgCap, maxBandwidthGb: state.bandwidthGb },
+          });
         }
         if (pk.startsWith("reqcountorg#")) {
           if (state.counterThrows) return Promise.reject(new Error("ddb down"));
@@ -53,8 +64,14 @@ export const libDynamodbMock = () => ({
             Attributes: {
               requests: state.orgCount,
               ...(state.edgeCount === undefined ? {} : { edge_requests: state.edgeCount }),
+              ...(state.edgeBytes === undefined ? {} : { edge_bytes: state.edgeBytes }),
             },
           });
+        }
+        if (pk.startsWith("orgslow#")) {
+          if (state.slowThrows) return Promise.reject(new Error("ddb down"));
+          state.slow.set(pk, (state.slow.get(pk) ?? 0) + 1);
+          return Promise.resolve({ Attributes: { hits: state.slow.get(pk) } });
         }
         if (pk.startsWith("ratecount#")) {
           return Promise.resolve({ Attributes: { hits: 1 } });
@@ -94,6 +111,10 @@ export function load() {
   return require("../../lib/frontend-authorizer/index.js");
 }
 
+/** Uses up the org's reduced rate for the current minute. */
+export const fillMinute = (hits = 60) =>
+  state.slow.set(`orgslow#${ORG}#${new Date().toISOString().slice(0, 16)}`, hits);
+
 export const orgCounterWrites = () =>
   state.sends.filter((c) => String(c.input?.Key?.pk || "").startsWith("reqcountorg#"));
 
@@ -105,6 +126,10 @@ export function capSuiteSetup() {
     state.orgCount = 1;
     state.edgeCount = undefined;
     state.orgCap = 1_000_000;
+    state.edgeBytes = undefined;
+    state.bandwidthGb = null;
+    state.slow.clear();
+    state.slowThrows = false;
     state.capLookupThrows = false;
     state.counterThrows = false;
     warn = jest.spyOn(console, "warn").mockImplementation(() => {});
