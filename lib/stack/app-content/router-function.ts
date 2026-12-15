@@ -3,6 +3,7 @@ import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import type { StackContext } from "../context";
 import {
   CLOUDFRONT_FUNCTION_MAX_BYTES,
+  STOP_PAGE_ALLOWANCE,
   STOP_PAGE_PAUSED,
   stripCommentLines,
 } from "./router-stop-pages";
@@ -49,25 +50,25 @@ async function handler(event) {
   } catch (err) {
     return request;                       // passthrough -> origin 404
   }
-  // SITE STOPPED (value flag x = 1): the ORGANIZATION IS PAUSED (deploy-pkg
-  // >= 0.1.60, t_pause_stops_frontends).
-  // x = 2 (the org is PAST ITS MONTHLY ALLOWANCE, requests or bandwidth) used to
-  // stop the site here too. Since 0.1.185 it stops NOTHING: a limit refuses only
-  // the excess, and the frontend authorizer serves such an org at a reduced rate.
-  // A function at the edge has no counter, so what never reaches the origin
-  // (cache hits, /static/*, static sections) is served in full, not cut in full.
+  // SITE STOPPED (value flag x). Two causes, one mechanism:
+  //   x = 1  the ORGANIZATION IS PAUSED (deploy-pkg >= 0.1.60, t_pause_stops_frontends)
+  //   x = 2  the org is PAST 120 % OF A MONTHLY ALLOWANCE, requests or bandwidth.
+  // The connector decides who gets x = 2 (SITE_STOP_MARGIN, the same figure as in
+  // the frontend authorizer). Between 105 % and 120 % there is no flag: the
+  // authorizer serves the org at a reduced rate, and what never reaches the
+  // origin is served in full, since a function at the edge has no counter.
   // Answered HERE, at the edge: the frontend authorizer never runs for a cache
   // hit or for any path of a static-mode site, so a gate placed there stops
   // exactly the orgs whose sites are CHEAPEST to keep serving. Before the
   // redirect branch too: a stopped site does not forward visitors either.
   // 429, not 403 and no longer 503 (t_edge_alarm_suspended_503, 29/11/2026):
-  // a pause is temporary, and a search engine treats 429 like 503
+  // both causes are temporary, and a search engine treats 429 like 503
   // ("come back later", crawl slowed, page kept) where any other 4xx reads as
   // "gone". But 503 is a 5xx: a paused org whose site still had visitors fired
   // AppContentEdge5xxAlarm (29/11, 9 x 503 on one site = 10.9 % of a quiet
   // Sunday's traffic) for a refusal we INTEND. 429 keeps Retry-After and leaves
   // the 5xx rate to real failures. Pages in router-stop-pages.ts.
-  if (e.x && e.x !== 2) {
+  if (e.x) {
     return {
       statusCode: 429,
       statusDescription: 'Too Many Requests',
@@ -76,7 +77,9 @@ async function handler(event) {
         'cache-control': { value: 'no-store' },
         'retry-after': { value: '3600' }
       },
-      body: '${STOP_PAGE_PAUSED}'
+      body: e.x === 2
+        ? '${STOP_PAGE_ALLOWANCE}'
+        : '${STOP_PAGE_PAUSED}'
     };
   }
   // CANONICAL REDIRECT (value flag r = target host): the host 301s to the same

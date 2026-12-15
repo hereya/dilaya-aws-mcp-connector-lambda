@@ -190,7 +190,7 @@ describe("apphost router — code budget", () => {
     expect(Buffer.byteLength(code, "utf8")).toBeLessThanOrEqual(10 * 1024);
     expect(code).not.toMatch(/^\s*\/\//m);
     // The stripped source still carries every branch.
-    for (const s of ["if (e.x && e.x !== 2)", "if (e.r)", "if (e.auth", "if (e.p && e.p.length", "if (e.e === 's')"]) {
+    for (const s of ["if (e.x)", "if (e.r)", "if (e.auth", "if (e.p && e.p.length", "if (e.e === 's')"]) {
       expect(code).toContain(s);
     }
   });

@@ -1,6 +1,6 @@
-// Past its month an org is SLOWED, never stopped (0.1.185): 60 requests a
-// minute for the whole org, and only what is beyond that is refused, until the
-// next minute. Requests and bandwidth alike.
+// Between 105 % and 120 % of its month an org is SLOWED, not stopped: 60
+// requests a minute for the whole org, and only what is beyond that is refused,
+// until the next minute. Requests and bandwidth alike. Past 120 %: stop.test.ts.
 
 jest.mock("@aws-sdk/client-secrets-manager", () => require("./helpers").secretsManagerMock(), {
   virtual: true,

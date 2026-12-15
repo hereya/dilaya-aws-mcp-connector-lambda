@@ -1,9 +1,8 @@
 // The monthly allowance: which orgs are past it, and what is written down.
 //
-// Until 0.1.184 crossing the line stopped the org's sites until the 1st. Since
-// 0.1.185 only the excess over a reduced rate is refused — reduced-rate.test.ts
-// holds that half. Here the minute's reduced rate is already used up
-// (`fillMinute`), so a refusal means "this org is past its month".
+// Past 105 % only the excess over a reduced rate is refused (reduced-rate.test.ts);
+// past 120 % everything is (stop.test.ts). Here the minute's reduced rate is
+// already used up (`fillMinute`), so a refusal means "this org is past its month".
 
 jest.mock("@aws-sdk/client-secrets-manager", () => require("./helpers").secretsManagerMock(), {
   virtual: true,
