@@ -52,7 +52,11 @@ async function handler(event) {
   }
   // SITE STOPPED (value flag x). Two causes, one mechanism:
   //   x = 1  the ORGANIZATION IS PAUSED (deploy-pkg >= 0.1.60, t_pause_stops_frontends)
-  //   x = 2  the org is PAST ITS MONTHLY REQUEST ALLOWANCE (deploy-pkg >= 0.1.61)
+  //   x = 2  the org is PAST 120 % OF A MONTHLY ALLOWANCE, requests or bandwidth.
+  // The connector decides who gets x = 2 (SITE_STOP_MARGIN, the same figure as in
+  // the frontend authorizer). Between 105 % and 120 % there is no flag: the
+  // authorizer serves the org at a reduced rate, and what never reaches the
+  // origin is served in full, since a function at the edge has no counter.
   // Answered HERE, at the edge: the frontend authorizer never runs for a cache
   // hit or for any path of a static-mode site, so a gate placed there stops
   // exactly the orgs whose sites are CHEAPEST to keep serving. Before the

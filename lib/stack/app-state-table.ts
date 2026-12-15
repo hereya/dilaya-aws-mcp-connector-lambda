@@ -154,10 +154,11 @@ export function createAppStateTable(stack: cdk.Stack, ctx: StackContext): void {
         resources: [appStateTable.tableArn],
         conditions: {
           "ForAllValues:StringLike": {
-            // Five counter families, nothing else on this table: the per-app
+            // Six counter families, nothing else on this table: the per-app
             // monthly count, the per-IP-per-minute rate guard, its long-window
-            // twin, the per-ORG monthly count the plan's request cap is
-            // enforced against, and the login tree's own minute brake.
+            // twin, the per-ORG monthly count the plan's allowance is judged
+            // against, the login tree's own minute brake, and the per-ORG
+            // minute an org past its month is served at (`orgslow#`).
             // ⚠️ A family the handler writes but this list omits is refused on
             // EVERY call and the handler fails open — 0.1.104 shipped
             // `rateauth#` without its grant and the brake counted nothing for
@@ -169,6 +170,7 @@ export function createAppStateTable(stack: cdk.Stack, ctx: StackContext): void {
               "ratewin#*",
               "reqcountorg#*",
               "rateauth#*",
+              "orgslow#*",
             ],
           },
         },
@@ -178,7 +180,8 @@ export function createAppStateTable(stack: cdk.Stack, ctx: StackContext): void {
   // The login Lambda counts the codes it sends per address (`otpsend#…`,
   // t_quota_mail_bypass): every send-otp was a Postmark mail with no ceiling, so
   // one allowlisted address could be flooded — and the app's sender reputation
-  // with it. Same LeadingKeys discipline as the authorizer: one row family,
+  // with it. And the codes mailed per app per day (`otpday#…`), which it also
+  // reads back. Same LeadingKeys discipline as the authorizer: these families,
   // nothing else on this table (agent secrets, quota cache, LLM ledger).
   if (ctx.authLambdaFn) {
     ctx.authLambdaFn.addEnvironment("APP_STATE_TABLE", appStateTable.tableName);
@@ -186,7 +189,14 @@ export function createAppStateTable(stack: cdk.Stack, ctx: StackContext): void {
       new iam.PolicyStatement({
         actions: ["dynamodb:UpdateItem"],
         resources: [appStateTable.tableArn],
-        conditions: { "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["otpsend#*"] } },
+        conditions: { "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["otpsend#*", "otpday#*"] } },
+      })
+    );
+    ctx.authLambdaFn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["dynamodb:GetItem"],
+        resources: [appStateTable.tableArn],
+        conditions: { "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["otpday#*"] } },
       })
     );
   }

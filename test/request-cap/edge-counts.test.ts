@@ -18,12 +18,17 @@ jest.mock("@aws-sdk/lib-dynamodb", () => require("./helpers").libDynamodbMock(),
   virtual: true,
 });
 
-import { ORG, capSuiteSetup, load, siteEvent, state } from "./helpers";
+import { ORG, capSuiteSetup, fillMinute, load, siteEvent, state } from "./helpers";
 
 describe("monthly request cap", () => {
   const capLines = capSuiteSetup();
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date("2026-12-15T10:00:10Z") });
+    fillMinute(); // the reduced rate is used up: past the month = refused
+  });
+  afterEach(() => jest.useRealTimers());
 
-  test("a static org past the cap is cut on the EDGE count alone", async () => {
+  test("a static org past the cap is slowed on the EDGE count alone", async () => {
     const a = load();
     state.orgCount = 12; // almost nothing reaches the origin: the site is static
     state.edgeCount = 1_050_001;
@@ -32,7 +37,7 @@ describe("monthly request cap", () => {
   });
 
   // Adding the two would count every dynamic request twice — the log records
-  // the SAME request the authorizer just counted — and would cut every
+  // the SAME request the authorizer just counted — and would slow every
   // dynamic customer at half its allowance.
   test("the two counts are MAXed, never summed", async () => {
     const a = load();

@@ -1,16 +1,8 @@
-// The monthly request cap — the brake that CUTS.
+// The monthly allowance: which orgs are past it, and what is written down.
 //
-// Two brakes sit on this path and they answer different questions. The per-IP
-// guard is about a RUNAWAY: one address looping, throttled for a minute, back
-// to normal on its own. This one is about the BILL: an organization consuming
-// beyond its plan, for a whole month, whose site stops being served until the
-// 1st of the next one.
-//
-// It was argued before it was built. The case against — a monthly cap that
-// bites takes a WORKING site off the air for up to three weeks, and lands on
-// the customer whose site succeeds — lost to the case for: unbounded exposure
-// is worse than a bounded outage, and it is Jonatan's exposure to carry
-// (2026-08-28). These tests hold the properties that make it survivable.
+// Past 105 % only the excess over a reduced rate is refused (reduced-rate.test.ts);
+// past 120 % everything is (stop.test.ts). Here the minute's reduced rate is
+// already used up (`fillMinute`), so a refusal means "this org is past its month".
 
 jest.mock("@aws-sdk/client-secrets-manager", () => require("./helpers").secretsManagerMock(), {
   virtual: true,
@@ -23,10 +15,15 @@ jest.mock("@aws-sdk/lib-dynamodb", () => require("./helpers").libDynamodbMock(),
   virtual: true,
 });
 
-import { ORG, capSuiteSetup, load, orgCounterWrites, siteEvent, state } from "./helpers";
+import { ORG, capSuiteSetup, fillMinute, load, orgCounterWrites, siteEvent, state } from "./helpers";
 
 describe("monthly request cap", () => {
   const capLines = capSuiteSetup();
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date("2026-12-15T10:00:10Z") });
+    fillMinute();
+  });
+  afterEach(() => jest.useRealTimers());
 
   test("counts the org's month in ONE atomic write, not a sum over apps", async () => {
     const a = load();
@@ -51,7 +48,7 @@ describe("monthly request cap", () => {
   });
 
   // The 5% margin is Jonatan's and it does real work: a month's counter is an
-  // approximation (best-effort writes), so cutting at exactly 100% would cut
+  // approximation (best-effort writes), so acting at exactly 100% would slow
   // some customers early on a number that is not exact to the request.
   test("AT the cap it still serves — the 5% margin is deliberate", async () => {
     const a = load();
@@ -61,7 +58,7 @@ describe("monthly request cap", () => {
     expect((await a.handler(siteEvent(`/o/${ORG}/app1/site/x`))).isAuthorized).toBe(true);
   });
 
-  test("past the margin, the site is cut and the cut is written down", async () => {
+  test("past the margin, the excess is refused and the refusal is written down", async () => {
     const a = load();
     state.orgCount = 1_050_001;
     const res = await a.handler(siteEvent(`/o/${ORG}/app1/site/api/x`));
@@ -69,12 +66,12 @@ describe("monthly request cap", () => {
     const line = capLines()[0];
     expect(line.org).toBe(ORG);
     expect(line.count).toBe(1_050_001);
-    expect(line.cap).toBe(1_000_000);
+    expect(line).toMatchObject({ cap: 1_000_000, cause: "requests", hits: 61, limit: 60 });
   });
 
   // `null` is UNLIMITED — a decision, not a gap. Misreading it capped Dilaya's
   // own admin org for ten minutes on 2026-08-28.
-  test("an org with NO cap is never cut, however high the count", async () => {
+  test("an org with NO cap is never slowed, however high the count", async () => {
     const a = load();
     state.orgCap = null;
     state.orgCount = 999_000_000;
@@ -89,15 +86,15 @@ describe("monthly request cap", () => {
     expect(orgCounterWrites()).toHaveLength(1);
   });
 
-  // A lookup we cannot make must never be the reason a site goes dark.
-  test("an unreadable cap does not cut", async () => {
+  // A lookup we cannot make must never be the reason a visitor is refused.
+  test("an unreadable cap refuses nobody", async () => {
     const a = load();
     state.capLookupThrows = true;
     state.orgCount = 999_000_000;
     expect((await a.handler(siteEvent(`/o/${ORG}/app1/site/x`))).isAuthorized).toBe(true);
   });
 
-  test("an unwritable counter does not cut", async () => {
+  test("an unwritable counter refuses nobody", async () => {
     const a = load();
     state.counterThrows = true;
     expect((await a.handler(siteEvent(`/o/${ORG}/app1/site/x`))).isAuthorized).toBe(true);

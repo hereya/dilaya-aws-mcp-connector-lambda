@@ -6,7 +6,8 @@ describe("apphost router", () => {
   // The monthly request cap CUT before this — but only in the frontend
   // authorizer, which a cache hit and every path of a static-mode site never
   // reach. So it stopped the cheap tenants and let the expensive ones serve.
-  // Same flag, second value.
+  // Same flag, second value. Since 0.1.185 it is the 120 % stop: between 105 %
+  // and 120 % there is no flag, only the authorizer's reduced rate.
 
   it("serves the ALLOWANCE page, not the pause page, when x = 2", async () => {
     const { handler } = makeHandler({
@@ -29,6 +30,7 @@ describe("apphost router", () => {
     const out = await handler(req(HOST, "/index.html"));
     expect(out.statusCode).toBe(429);
     expect(out.body).toContain("plafond mensuel");
+    expect((await handler(req(HOST, "/static/app.css"))).statusCode).toBe(429);
   });
 
   it("does not forward a redirect host that is over its allowance", async () => {
