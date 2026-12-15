@@ -5,6 +5,7 @@ import * as iam from "aws-cdk-lib/aws-iam";
 import * as path from "path";
 import { LIB_DIR } from "./constants";
 import type { StackContext } from "./context";
+import { siteSessionKey } from "./site-session-key";
 
 export function createAuthLambda(stack: cdk.Stack, ctx: StackContext): void {
   const { capSecretEntry, capSecretName, cognitoRegion, customDomain, fn, httpApi, memorySize, monitoredFunctions, plainEnv, policyEnv, timeout } = ctx;
@@ -28,6 +29,8 @@ export function createAuthLambda(stack: cdk.Stack, ctx: StackContext): void {
       // The login code is read from the trigger's table, never from the
       // InitiateAuth answer (which any caller of a public client sees).
       ...(ctx.otpTable ? { OTP_TABLE_NAME: ctx.otpTable.tableName } : {}),
+      // Signs the cookie the edge checks on a closed site's static sections.
+      ...(siteSessionKey(ctx) ? { SITE_SESSION_KEY: siteSessionKey(ctx)! } : {}),
     },
   });
   if (ctx.otpTable) ctx.otpTable.grantReadData(authLambdaFn);
