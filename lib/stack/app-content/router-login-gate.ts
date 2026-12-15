@@ -56,13 +56,11 @@
 // ?email=), path filtered to a relative one as safeReturnUrl would, else bare.
 // A visitor with a cookie, or a POST, passes untouched (the auth Lambda's job).
 //
-// This is a PRESENCE check — a CloudFront Function has no crypto — so it is
-// the UX and the saving (no Lambda for an anonymous hit), never the guard:
-// the frontend authorizer at the origin verifies the cookie and refuses
-// anonymous dynamic pages. Static sections (served from S3, never reaching
-// the authorizer) are what this branch alone protects; the cookie's lifetime
-// is the token's (auth-lambda idTokenMaxAge), so "present" is "not expired"
-// for an honest browser.
+// This is a PRESENCE check — the edge has no public-key check for the token —
+// so it is the UX and the saving (no Lambda for an anonymous hit), never the
+// guard: the frontend authorizer at the origin verifies the cookie and refuses
+// anonymous dynamic pages. Static sections (served from S3, never reaching the
+// authorizer) are guarded by the signed site cookie: router-static-session.ts.
 export const LOGIN_GATE_BRANCH = `  var ck = request.cookies || {};
   var anon = !ck['dilaya_id_token'] && !ck['hereya_id_token'] && !ck['dilaya_agent'];
   var du = uri;
