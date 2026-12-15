@@ -65,6 +65,7 @@ import { createDevAgentWorker } from "./stack/dev-agent-worker";
 import { createEdgeAlarms } from "./stack/alarms/edge";
 import { createAppUiFrame } from "./stack/app-ui-frame";
 import { grantConnectorAppLlmBedrock } from "./stack/app-llm-bedrock";
+import { grantConnectorEmbeddings } from "./stack/embeddings-bedrock";
 import { createNotifyScheduler } from "./stack/notify-scheduler";
 import { createMailLambda } from "./stack/mail-lambda";
 import { createInboundMail } from "./stack/inbound-mail";
@@ -96,7 +97,6 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createHandlerFunction(this, ctx);
     createCapabilityAlarm(this, ctx);
     createAlarmRelay(this, ctx);
-
     // Functions alarmed (Errors/Throttles) at the end: collected as built, several live in feature-conditional blocks.
     ctx.monitoredFunctions.push({ label: "Handler", fn: ctx.fn });
 
@@ -206,7 +206,6 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createRegionRouter(this, ctx);
 
     grantReplicaBucket(this, ctx); // Région CA P2 lot 3, last: two role statements appended, nothing re-ordered.
-
     createWifSigning(this, ctx); // last for the same reason: one role statement appended, one env var
     applyForgeProvider(ctx); // last: one env var, only for forgeProvider=forgejo
     createEdgeAlarms(this, ctx); // after every distribution; new resources only (alarms/edge.ts)
@@ -216,5 +215,6 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createNotifyScheduler(this, ctx); // last: scheduled notifications (EventBridge Scheduler group + invoke role, three connector statements, two env vars)
     createMailLambda(this, ctx); // last: personal mailboxes (KMS key + mail Lambda + its poller: schedule, queue, alarms; two connector statements, no connector env var)
     createInboundMail(this, ctx); // last: app addresses (SES receiving), inert unless inboundMail=true (then new resources + one connector statement)
+    grantConnectorEmbeddings(this, ctx); // last: embeddings on Bedrock in this region (one connector statement + one env var), nothing in an unlisted region
   }
 }

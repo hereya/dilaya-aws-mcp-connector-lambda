@@ -751,6 +751,15 @@ nothing changes, template byte-identical. A malformed list or a non-EU stack reg
 The grant is not scoped per org (one worker role serves every listed org), so `*` yields the same two
 statements as a list of ids.
 
+## Embeddings on Bedrock, in the stack's own region (no parameter)
+
+`lib/stack/embeddings-bedrock.ts`: in `eu-west-1` and `ca-central-1`, the CONNECTOR role gains `bedrock:InvokeModel`
+on the one foundation model `amazon.titan-embed-text-v2:0` of that region (no inference profile), and the connector gets
+`EMBEDDINGS_BEDROCK_REGION=<region>`, which tells it the grant exists: its NEW vector indexes are then embedded there.
+Any other region → neither, the connector keeps its previous provider. A connector that does not read the variable ignores
+it. **Do not roll back below 0.1.186 once such indexes exist**: they can only be searched by the model they were built
+with (the data itself is not touched).
+
 ## The App UI sandbox origin: `appUiFrame` (off by default)
 
 `appUiFrame=true` (`lib/stack/app-ui-frame.ts`, headers in `app-ui-frame-headers.ts`) creates the
