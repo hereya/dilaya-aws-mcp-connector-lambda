@@ -16,7 +16,9 @@ const STYLE =
 
 const HEAD = '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">';
 
-/** x = 2 — the org is fine but PAST ITS MONTHLY REQUEST ALLOWANCE. */
+/** x = 2 — the org is fine but past 120 % of a MONTHLY ALLOWANCE (requests or
+ *  bandwidth). The frontend authorizer answers the same page
+ *  (lib/frontend-authorizer/busy-page.js): change both. */
 export const STOP_PAGE_ALLOWANCE =
   HEAD +
   "<title>Plafond mensuel atteint</title>" +

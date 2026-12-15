@@ -42,8 +42,14 @@ describe("app mail goes through the metered gateway only", () => {
     expect(doc).not.toMatch(/apps\/\*\/mail\/\*/);
   });
 
-  it("the login Lambda's counter write is pinned to otpsend#*", () => {
-    const json = JSON.stringify(template.findResources("AWS::IAM::Policy"));
-    expect(json).toContain("otpsend#*");
+  it("the login Lambda's state-table grant is its two counters, and it reads only the daily one", () => {
+    const grants = Object.values(template.findResources("AWS::IAM::Policy"))
+      .flatMap((p) => p.Properties.PolicyDocument.Statement as any[])
+      .filter((s) => JSON.stringify(s.Condition ?? "").includes("otpday#*"))
+      .map((s) => [s.Action, s.Condition["ForAllValues:StringLike"]["dynamodb:LeadingKeys"]]);
+    expect(grants).toEqual([
+      ["dynamodb:UpdateItem", ["otpsend#*", "otpday#*"]],
+      ["dynamodb:GetItem", ["otpday#*"]],
+    ]);
   });
 });

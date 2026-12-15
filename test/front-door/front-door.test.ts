@@ -73,6 +73,24 @@ describe("front door", () => {
     expect(ev.rawPath).toBe(`/o/${ORG}/shop/site/orders/7`);
   });
 
+  test("the platform's own proof headers are checked, then left out of what the app and the auth function receive; every other header follows", async () => {
+    load(); // resets the environment; the lock is then set and the module read again
+    jest.resetModules();
+    process.env.appContentDomain = "dilaya-apps.eu";
+    process.env.appContentOriginSecret = "edge-value";
+    try {
+      const a = require("../../lib/frontend-authorizer/index.js");
+      const headers = { "x-dilaya-origin-verify": "edge-value", "X-Dilaya-Region-Verify": "region-value", "x-dilaya-app-host": "shop.dilaya-apps.eu", accept: "text/html" };
+      expect((await a.handler(frontEvent(`/o/${ORG}/shop/site/orders/7`, SITE_KEY, headers))).statusCode).toBe(200);
+      expect((await a.handler(frontEvent(`/o/${ORG}/shop/auth/login`, "ANY /o/{orgId}/{app}/auth/{proxy+}", headers))).statusCode).toBe(200);
+      for (const i of [0, 1]) expect(payload(i).headers).toEqual({ "x-dilaya-app-host": "shop.dilaya-apps.eu", accept: "text/html" });
+      expect((await a.handler(frontEvent(`/o/${ORG}/shop/site/`, SITE_KEY, { ...headers, "x-dilaya-origin-verify": "other" }))).statusCode).toBe(403);
+    } finally {
+      delete process.env.appContentDomain;
+      delete process.env.appContentOriginSecret;
+    }
+  });
+
   test("the site root has the root route's shape: no pathParameters", async () => {
     const a = load();
     await a.handler(frontEvent(`/o/${ORG}/shop/site`, "ANY /o/{orgId}/{app}/site"));

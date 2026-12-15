@@ -122,3 +122,32 @@ describe("gatedPath — the same reading as the edge router", () => {
     expect(gatedPath(`${SITE}/x`, null)).toBe(false);
   });
 });
+
+describe("an unexpected error while deciding", () => {
+  suiteSetup();
+  /** A request the authorizer cannot finish reading: its cookies cannot be read, after the app's row was. */
+  const broken = (path: string, key: "cookies" | "headers") =>
+    Object.defineProperty(event(path), key, {
+      get() {
+        throw new Error("unexpected");
+      },
+    });
+  const site = (path: string) => `/o/${ORG}/shop/site${path}`;
+
+  test("a closed site refuses; its public pages, its sign-in pages and an open site answer as before", async () => {
+    const a = load();
+    state.appRow = { authEnforce: true, publicPaths: JSON.stringify(["/about"]) };
+    expect((await a.handler(broken(site("/orders"), "cookies"))).isAuthorized).toBe(false);
+    expect((await a.handler(broken(site("/about"), "cookies"))).isAuthorized).toBe(true);
+    expect((await a.handler(broken(`/o/${ORG}/shop/auth/login`, "cookies"))).isAuthorized).toBe(true);
+    const open = load();
+    state.appRow = {};
+    expect((await open.handler(broken(site("/orders"), "cookies"))).isAuthorized).toBe(true);
+  });
+
+  test("before the app's row is read nothing says the site is open: a site path refuses, the sign-in pages do not", async () => {
+    const a = load();
+    expect((await a.handler(broken(site("/orders"), "headers"))).isAuthorized).toBe(false);
+    expect((await a.handler(broken(`/o/${ORG}/shop/auth/login`, "headers"))).isAuthorized).toBe(true);
+  });
+});

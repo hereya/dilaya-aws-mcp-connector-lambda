@@ -5,15 +5,16 @@ import type { StackContext } from "../context";
 
 export function createRequestCapAlarm(stack: cdk.Stack, ctx: StackContext): void {
   const { alertOn, frontendAuthorizerRef } = ctx;
-  // --- A customer was CUT --------------------------------------------
-  // The heaviest action this platform takes: an organization past its
-  // monthly request allowance stops being served until the 1st of the next
-  // month. It is deliberate (Jonatan, 2026-08-28: unbounded exposure is
-  // worse than a bounded outage, and it is his exposure) — but it must never
-  // be something we learn about from the customer.
+  // --- An org past its month is being refused requests -----------------
+  // Past 105 % of a monthly allowance (requests or bandwidth) an organization
+  // is served at a reduced rate, and what is beyond it is refused for the rest
+  // of the minute; past 120 % its sites stop. Deliberate, but it must never be
+  // something we learn about from the customer.
   //
-  // The line it counts is written only when a request is actually refused,
-  // so this alarm firing means a real site is dark right now.
+  // The line it counts is written only when a request is actually refused, so
+  // this alarm firing means real visitors were turned away. Once the edge flag
+  // is set, a stopped site is answered at the edge and writes no more lines: the
+  // alarm going back to OK does not mean the site is up again.
   if (frontendAuthorizerRef) {
     const requestCapFilter = new logs.MetricFilter(stack, "RequestCapFilter", {
       logGroup: frontendAuthorizerRef.logGroup,
@@ -34,14 +35,14 @@ export function createRequestCapAlarm(stack: cdk.Stack, ctx: StackContext): void
           cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
         treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
         alarmDescription:
-          "Dilaya: an organization has been CUT for exceeding its monthly request allowance — " +
-          "its site is returning 403 and will keep doing so until the 1st of next month. This is " +
-          "not a fault, it is the cap doing its job, but it needs a human the same day: read the " +
-          "`request_cap` lines in the FrontendAuthorizer log group for the org, the count and the " +
-          "cap. Either the customer should move up a plan, or their allowance should be raised " +
-          "from the admin page — which takes effect within a minute (the authorizer caches the " +
-          "cap for 60s). If this fires without a warning having gone out first, the projection " +
-          "half of the feature is what failed, not this one.",
+          "Dilaya: visitors of an organization past its monthly allowance (requests or bandwidth) are " +
+          "being refused. `action` in the line says which: `slowed` = past 105 %, sites UP at 60 requests " +
+          "a minute for the whole org, only the excess refused; `stopped` = past 120 %, sites DOWN until " +
+          "the 1st or until the allowance is raised (this alarm then clears by itself: the edge answers). " +
+          "Not a fault, but it needs a human the same day: read the `request_cap` lines in the " +
+          "FrontendAuthorizer log group for the org, the cause, the count and the cap. Either the customer should move up a " +
+          "plan, or their allowance should be raised from the admin page — which takes effect within " +
+          "a minute (the authorizer caches the caps for 60s).",
       })
     );
   }
