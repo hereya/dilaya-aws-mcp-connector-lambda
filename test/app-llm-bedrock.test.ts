@@ -34,7 +34,8 @@ function synth(env: Record<string, string>): Template {
 
 const fns = (t: Template): any[] => Object.values(t.findResources("AWS::Lambda::Function"));
 const statements = (t: Template): any[] => (Object.values(t.findResources("AWS::IAM::Policy")) as any[]).flatMap((p) => p.Properties.PolicyDocument.Statement);
-const bedrock = (t: Template): any[] => statements(t).filter((s) => JSON.stringify(s.Action).includes("bedrock:"));
+/** The apps' LLM statements only: the embeddings' own one is test/embeddings-bedrock.test.ts. */
+const bedrock = (t: Template): any[] => statements(t).filter((s) => JSON.stringify(s.Action).includes("bedrock:") && !JSON.stringify(s.Resource).includes("titan-embed"));
 const withEnv = (t: Template): any[] => fns(t).filter((f) => f.Properties.Environment?.Variables?.APP_LLM_PROVIDER !== undefined);
 
 describe("apps' LLM on Bedrock EU", () => {
