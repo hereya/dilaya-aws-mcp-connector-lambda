@@ -8,6 +8,8 @@ import {
   stripCommentLines,
 } from "./router-stop-pages";
 import { LOGIN_GATE_BRANCH } from "./router-login-gate";
+import { acceptedSiteSessionKeys } from "../site-session-key";
+import { staticSessionPieces } from "./router-static-session";
 import { parseRegionOrigins, regionPieces, type RegionOrigin } from "./router-region";
 
 /**
@@ -15,11 +17,12 @@ import { parseRegionOrigins, regionPieces, type RegionOrigin } from "./router-re
  * `routerFunctionCode()`. Every `//` line below is stripped before synth (the
  * edge has a 10 KB code budget); the code lines ship byte-identical.
  */
-export function routerFunctionSource(staticBucketDomain: string, regions?: Record<string, RegionOrigin>): string {
+export function routerFunctionSource(staticBucketDomain: string, regions?: Record<string, RegionOrigin>, siteKeys: string[] = []): string {
+  const ss = staticSessionPieces(siteKeys);
   const rp = regionPieces(regions, staticBucketDomain);
   return `import cf from 'cloudfront';
-const kvs = cf.kvs();
-${rp.prelude}function qsOf(request) {
+${ss.imports}const kvs = cf.kvs();
+${rp.prelude}${ss.prelude}function qsOf(request) {
   var qs = request.querystring;
   var parts = [];
   for (var k in qs) {
@@ -135,7 +138,7 @@ ${rp.staticAssets}    return request;
       }
     }
     if (m !== null) {
-      var last = uri.split('/').pop();
+${ss.branch}      var last = uri.split('/').pop();
       var file;
       if (last.indexOf('.') >= 0) {
         file = uri;                                       // real file — exact key
@@ -187,15 +190,15 @@ ${rp.dynamic}  return request;
 }
 
 /** What actually ships: the source minus its comment lines. */
-export function routerFunctionCode(staticBucketDomain: string, regions?: Record<string, RegionOrigin>): string {
-  return stripCommentLines(routerFunctionSource(staticBucketDomain, regions));
+export function routerFunctionCode(staticBucketDomain: string, regions?: Record<string, RegionOrigin>, siteKeys?: string[]): string {
+  return stripCommentLines(routerFunctionSource(staticBucketDomain, regions, siteKeys));
 }
 
 export function createAppHostRouter(stack: cdk.Stack, ctx: StackContext): void {
   const { appHostKvs, appLambdaNamePrefix, staticAssetsBucket } = ctx;
   // Région CA (router-region.ts): absent → byte-identical function.
   const regions = parseRegionOrigins(process.env["appContentRegionOrigins"], stack.region);
-  const code = routerFunctionCode(staticAssetsBucket.bucketRegionalDomainName, regions);
+  const code = routerFunctionCode(staticAssetsBucket.bucketRegionalDomainName, regions, acceptedSiteSessionKeys(ctx));
   // The bucket domain is a CFN token here (resolved at deploy), so the byte
   // count below is a lower bound; the test suite measures the real thing with
   // a literal domain. Both must stay under the edge's 10 KB limit.

@@ -1,5 +1,6 @@
 import * as cdk from "aws-cdk-lib/core";
 import { Template } from "aws-cdk-lib/assertions";
+import * as crypto from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -70,7 +71,7 @@ type Kvs = Record<string, string>;
 
 /** The shipped function, with only its edge-runtime import stubbed out. */
 export function makeHandler(kvsData: Kvs, extraEnv: Record<string, string> = {}) {
-  const src = routerSource(extraEnv).replace(/^import cf from 'cloudfront';\s*/m, "");
+  const src = routerSource(extraEnv).replace(/^import cf from 'cloudfront';\s*/m, "").replace(/^import crypto from 'crypto';\s*/m, "");
   const cfStub = {
     kvs: () => ({
       get: async (key: string) => {
@@ -84,8 +85,8 @@ export function makeHandler(kvsData: Kvs, extraEnv: Record<string, string> = {})
     lastOrigin: undefined as unknown,
   };
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  const factory = new Function("cf", `${src}\nreturn handler;`);
-  return { handler: factory(cfStub) as (e: any) => Promise<any>, cf: cfStub };
+  const factory = new Function("cf", "crypto", `${src}\nreturn handler;`);
+  return { handler: factory(cfStub, crypto) as (e: any) => Promise<any>, cf: cfStub };
 }
 
 export const req = (host: string, uri = "/") => ({
