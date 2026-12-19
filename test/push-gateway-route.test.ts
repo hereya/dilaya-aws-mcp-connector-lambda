@@ -53,4 +53,17 @@ describe("app pushes go through the connector", () => {
     expect(route?.Properties.AuthorizationType).toBe("NONE");
     expect(route?.Properties.AuthorizerId).toBeUndefined();
   });
+
+  it("exposes the WhatsApp webhook route, with no authorizer: Meta carries no token, the connector checks its signature", () => {
+    const routes = Object.values(template.findResources("AWS::ApiGatewayV2::Route"));
+    const key = "ANY /o/{orgId}/{app}/whatsapp/{proxy+}";
+    const route = routes.filter((r) => r.Properties.RouteKey === key);
+    expect(route).toHaveLength(1);
+    expect(route[0].Properties.AuthorizationType).toBe("NONE");
+    expect(route[0].Properties.AuthorizerId).toBeUndefined();
+    // the integration of its siblings (the connector)
+    const push = routes.find((r) => r.Properties.RouteKey === "ANY /o/{orgId}/{app}/push/{proxy+}");
+    expect(push).toBeDefined();
+    expect(route[0].Properties.Target).toEqual(push?.Properties.Target);
+  });
 });

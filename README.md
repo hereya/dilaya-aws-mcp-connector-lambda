@@ -34,6 +34,7 @@ Static public routes (NO authorizer — self-authenticating):
   GET/POST /o/{orgId}/{app}/telegram/setup → one-time bot-token entry form
   GET/POST /o/{orgId}/{app}/secrets/setup  → one-time integration-secret entry form
   POST /o/{orgId}/{app}/mail/send          → app-mail gateway (Bearer = the app's DILAYA_CAPABILITY)
+  GET/POST /o/{orgId}/{app}/whatsapp/webhook → Meta's webhook (verify token; signature of the raw body)
   GET  /wif/.well-known/openid-configuration → WIF issuer discovery document (public)
   GET  /wif/jwks.json                      → WIF issuer public keys (public)
 ```
