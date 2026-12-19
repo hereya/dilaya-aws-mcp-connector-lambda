@@ -19,7 +19,7 @@ const APP_CONTENT = {
 const KEYS = ["appUiFrame", "appUiDomain", "appUiZoneId", "appUiCertArn", "appUiConsoleOrigin", "filesDomain", "filesZoneId", "filesCertArn"];
 const EXPECTED_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://files.example.eu; " +
-  "font-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; " +
+  "media-src https://files.example.eu; font-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; " +
   "form-action 'none'; frame-ancestors https://example.eu; sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox";
 
 let root: string;
@@ -136,7 +136,8 @@ describe("app UI frame, on (ui.<appContentDomain>)", () => {
     expect(cfg.CorsConfig.AccessControlAllowCredentials).toBe(false);
     const pp = cfg.CustomHeadersConfig.Items.find((h: any) => h.Header === "Permissions-Policy");
     expect(pp.Value).toMatch(/^accelerometer=\(\), /);
-    for (const f of ["camera", "microphone", "geolocation", "payment", "usb"]) expect(pp.Value).toContain(`${f}=()`);
+    for (const f of ["autoplay", "camera", "microphone", "geolocation", "payment", "picture-in-picture", "usb"]) expect(pp.Value).toContain(`${f}=()`);
+    expect(pp.Value.split(", ").filter((x: string) => !x.endsWith("=()"))).toEqual(["fullscreen=(self)"]); // the only feature left
     const [, d] = uiDistribution(t);
     expect(JSON.stringify(d.Properties.DistributionConfig.DefaultCacheBehavior.ResponseHeadersPolicyId)).toContain("AppUiHeadersPolicy");
   });
@@ -190,6 +191,7 @@ describe("app UI frame, on a dedicated domain (appUiDomain)", () => {
     const csp = (Object.values(t.findResources("AWS::CloudFront::ResponseHeadersPolicy"))[0] as any).Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy;
     expect(csp).toContain("frame-ancestors https://console.example.eu;");
     expect(csp).toContain("img-src 'self' data: blob:;");
+    expect(csp).toContain("media-src 'none';"); // no files host: no video, no sound
     expect(handlerEnv(t).APP_UI_ORIGIN).toBe("https://example-ui.eu");
   });
 
