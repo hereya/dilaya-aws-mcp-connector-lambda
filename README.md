@@ -772,12 +772,12 @@ dedicated CloudFront distribution, alias `ui.<appContentDomain>` (or `appUiDomai
 - **Behavior**: GET/HEAD only, HTTPS (redirect), no cookie / query string / header forwarded or in the
   cache key, cached 365 days (paths are content-hashed), gzip + brotli.
 - **Response headers policy**: `Content-Security-Policy: default-src 'none'; script-src 'self';
-  style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://<filesDomain>; font-src 'self'
-  data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none';
+  style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://<filesDomain>;
+  media-src https://<filesDomain>; font-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none';
   form-action 'none'; frame-ancestors <console origin>; sandbox allow-scripts allow-forms allow-modals` (the
-  `https://<files host>` source only when `filesDomain` / `filesPublicHost` is set),
-  `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, HSTS (1 year), a deny-all
-  `Permissions-Policy`, and CORS `Access-Control-Allow-Origin: *` (no credentials) — a sandboxed
+  `https://<files host>` source only when `filesDomain` / `filesPublicHost` is set; without it `media-src 'none'`),
+  `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, HSTS (1 year), a
+  `Permissions-Policy` that denies everything but `fullscreen=(self)` (a video's player), and CORS `Access-Control-Allow-Origin: *` (no credentials) — a sandboxed
   document's module scripts are CORS requests with `Origin: null`.
 - **Console origin** (`frame-ancestors`): `appUiConsoleOrigin`, else the origin of `oauthServerUrl`.
 - **DNS + outputs**: A + AAAA alias records; output `AppUiOrigin`; the connector gets
