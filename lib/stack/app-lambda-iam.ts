@@ -52,6 +52,8 @@ export function grantAppLambdaManagement(stack: cdk.Stack, ctx: StackContext): v
         "logs:ListTagsForResource",
         "logs:ListTagsLogGroup",
         "logs:DescribeLogStreams",
+        // The scheduled runs that fail (connector src/cron-watch.ts): they meet no gateway, only this log has them.
+        "logs:FilterLogEvents",
         "logs:DeleteLogGroup",
       ],
       resources: [

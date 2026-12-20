@@ -99,6 +99,13 @@ describe("tenant log-group retention grant", () => {
     expect(list.map((s) => s.actions)).toEqual([["logs:DescribeLogGroups"]]);
   });
 
+  it("lets the connector read the tenant logs, and only those, with the deleted-group grant", () => {
+    const read = handlerStatements(template()).filter((s) => s.actions.includes("logs:FilterLogEvents") && JSON.stringify(s.resources).includes("/aws/lambda/"));
+    expect(read.length).toBe(1);
+    expect(JSON.stringify(read[0].resources)).toContain("-app-");
+    expect(JSON.stringify(read[0].resources)).not.toMatch(/log-group:\/aws\/lambda\/\*/);
+  });
+
   it("scopes that grant to the tenant name pattern — never a platform log group", () => {
     const found = handlerStatements(template()).filter((s) =>
       s.actions.includes("logs:PutRetentionPolicy")
