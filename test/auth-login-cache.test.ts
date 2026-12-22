@@ -47,3 +47,5 @@ describe("the login page's Cache-Control", () => {
     expect(src).toContain('res.headers["Cache-Control"] = "no-store";');
   });
 });
+
+export {}; // a module, so its top-level names do not clash with another test file
