@@ -25,3 +25,5 @@ describe("routeMethod — HEAD routes like the GET it mirrors", () => {
     expect(routeMethod("POST", "verify")).toBe("POST");
   });
 });
+
+export {}; // a module, so its top-level names do not clash with another test file
