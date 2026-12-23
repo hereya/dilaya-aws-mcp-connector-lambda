@@ -1,67 +1,9 @@
-import * as cdk from "aws-cdk-lib/core";
-import { Annotations, Match, Template } from "aws-cdk-lib/assertions";
-import * as fs from "fs";
-import * as os from "os";
-import * as path from "path";
-import { DilayaConnectorLambdaStack } from "../lib/dilaya-aws-mcp-connector-lambda-stack";
-import { changeQueueLookup, changeQueueOf, dataStackName } from "../lib/stack/automations-queue";
+import { Annotations, Match, type Template } from "aws-cdk-lib/assertions";
+import { dataStackName } from "../lib/stack/automations-queue";
+import { ACCOUNT, PROJECT_ENV, QUEUE, REGION, root, synth, type Case } from "./automations-kit";
 
 // The automations' consumer (lib/stack/automations-consumer.ts): inert unless it is asked for AND can be plugged in;
 // when on, who may do what with the change queue, role by role.
-const ACCOUNT = "123456789012";
-const REGION = "eu-west-1";
-const DATA_STACK = "p-data-0001";
-const QUEUE = changeQueueOf(DATA_STACK, REGION, ACCOUNT);
-const policy = (action: string, resource: string) => JSON.stringify({ Version: "2012-10-17", Statement: [{ Effect: "Allow", Action: [action], Resource: [resource] }] });
-const PROJECT_ENV: Record<string, string> = {
-  dataApiUrl: "https://abc123def4.execute-api.eu-west-1.amazonaws.com",
-  registryTableName: `${DATA_STACK}-RegistryTable0A1B2C3D-1ABCDEFGHIJKL`,
-  capabilitySecretArn: "secret://dummy-capability-value",
-  iamPolicySqliteRegistry: policy("dynamodb:GetItem", `arn:aws:dynamodb:${REGION}:${ACCOUNT}:table/registry`),
-  userPoolId: "eu-west-1_ABCDEFGHI", userPoolClientId: "client", awsCognitoRegion: REGION, // the site authorizer exists
-};
-
-const saved = { ...process.env };
-const roots: string[] = [];
-function makeRoot(withEntry: boolean): string {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "connector-automations-"));
-  fs.mkdirSync(path.join(root, "dist"));
-  fs.writeFileSync(path.join(root, "dist", "handler.js"), "exports.handler=async()=>({});");
-  if (withEntry) fs.writeFileSync(path.join(root, "dist", "automations-handler.js"), "exports.handler=async()=>({batchItemFailures:[]});");
-  roots.push(root);
-  return root;
-}
-let current: string, older: string;
-beforeAll(() => {
-  current = makeRoot(true);
-  older = makeRoot(false);
-});
-afterAll(() => {
-  process.env = saved;
-  for (const r of roots) fs.rmSync(r, { recursive: true, force: true });
-});
-
-interface Case { param?: string; root?: string; visibility?: number; lookupError?: string; projectEnv?: Record<string, string> }
-/** `visibility` = what the CDK CLI's lookup found (absent = no such queue, or not looked up yet). */
-function synth({ param, root = current, visibility, lookupError, projectEnv = PROJECT_ENV }: Case): { t: Template; stack: cdk.Stack } {
-  process.env = {
-    ...saved, hereyaProjectRootDir: root, oauthServerUrl: "https://example.eu/oauth/connect", hereyaProjectEnv: JSON.stringify(projectEnv),
-    customDomain: "app.example.eu", customDomainZone: "example.eu", wildcardCertificateArn: `arn:aws:acm:${REGION}:${ACCOUNT}:certificate/x`,
-    telegramBotTokenParam: "/dummy/token", telegramChatId: "1", // the alarm relay exists, so an alarm carries actions
-  };
-  delete process.env.automationsConsumer;
-  if (param !== undefined) process.env.automationsConsumer = param;
-  const env = { account: ACCOUNT, region: REGION };
-  const app = new cdk.App();
-  if (visibility !== undefined || lookupError) {
-    const probe = new cdk.Stack(new cdk.App(), "Probe", { env });
-    app.node.setContext(cdk.ContextProvider.getKey(probe, changeQueueLookup(QUEUE, path.join(root, "dist", "automations-handler.js"))).key,
-      lookupError ? { $providerError: lookupError, $dontSaveContext: true } : [{ VisibilityTimeout: visibility }]);
-  }
-  const stack = new DilayaConnectorLambdaStack(app, "AutoStack", { env });
-  return { t: Template.fromStack(stack), stack };
-}
-
 describe("nothing is created, and the template is today's", () => {
   test.each<[string, Case]>([
     ["empty", { param: "", visibility: 360 }],
@@ -71,8 +13,8 @@ describe("nothing is created, and the template is today's", () => {
   });
 
   test("on, but an older connector bundle without the entry → identical, with a warning", () => {
-    const { t, stack } = synth({ param: "true", root: older, visibility: undefined });
-    expect(t.toJSON()).toEqual(synth({ root: older }).t.toJSON());
+    const { t, stack } = synth({ param: "true", root: root.older, visibility: undefined });
+    expect(t.toJSON()).toEqual(synth({ root: root.older }).t.toJSON());
     Annotations.fromStack(stack).hasWarning("*", Match.stringLikeRegexp("no automations-handler.js"));
   });
 
@@ -80,6 +22,13 @@ describe("nothing is created, and the template is today's", () => {
     const { t, stack } = synth({ param: "true" });
     expect(t.toJSON()).toEqual(synth({}).t.toJSON());
     Annotations.fromStack(stack).hasWarning("*", Match.stringLikeRegexp("change queue does not exist"));
+  });
+
+  test("on, without an address for the data → identical, with a warning", () => {
+    const { dataApiUrl: _none, ...projectEnv } = PROJECT_ENV;
+    const { t, stack } = synth({ param: "true", projectEnv, visibility: 360 });
+    expect(t.toJSON()).toEqual(synth({ projectEnv }).t.toJSON());
+    Annotations.fromStack(stack).hasWarning("*", Match.stringLikeRegexp("no dataApiUrl"));
   });
 
   test("on, without any database package → identical, with a warning", () => {
@@ -135,7 +84,8 @@ describe("on, with the entry and the queue", () => {
     const p = resources[consumer()].Properties;
     expect([p.Timeout, p.MemorySize]).toEqual([300, 512]);
     expect(p.Code).toEqual(resources[handler()].Properties.Code);
-    expect(Object.keys(p.Environment.Variables).sort()).toEqual(["AUTOMATIONS_QUEUE_ARN", "AUTOMATIONS_SCHEDULE_GROUP", "AUTOMATIONS_SCHEDULE_ROLE_ARN", "awsRegion"]);
+    expect(Object.keys(p.Environment.Variables).sort()).toEqual(["APP_STATE_TABLE", "AUTOMATIONS_QUEUE_ARN", "AUTOMATIONS_SCHEDULE_GROUP", "AUTOMATIONS_SCHEDULE_ROLE_ARN", "DEV_AGENT_SSM_PREFIX", "awsRegion", "capabilitySecretArn", "dataApiUrl", "registryTableName"]);
+    expect(JSON.stringify(p.Environment)).not.toContain("dummy-capability-value"); // the secret's name, never its value
     expect(p.ReservedConcurrentExecutions).toBeUndefined();
   });
 
@@ -146,10 +96,42 @@ describe("on, with the entry and the queue", () => {
     });
   });
 
-  test("the consumer reads and deletes notices, cannot post one, and touches no data", () => {
+  test("the consumer reads and deletes notices, and cannot post one", () => {
     expect(onQueue(roleOf(consumer()))).toEqual(["sqs:ChangeMessageVisibility", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:GetQueueUrl", "sqs:ReceiveMessage"]);
-    const services = new Set(statementsOf(roleOf(consumer())).flatMap(actionsOf).map((a) => a.split(":")[0]));
-    expect([...services].sort()).toEqual(["iam", "scheduler", "sqs"]);
+  });
+
+  test("its data: exactly these actions, each on exactly this resource, under exactly this condition", () => {
+    const table = Object.keys(resources).find((id) => id.startsWith("AppState") && resources[id].Type === "AWS::DynamoDB::Table")!;
+    const registry = `arn:aws:dynamodb:${REGION}:${ACCOUNT}:table/${PROJECT_ENV.registryTableName}`;
+    const param = `arn:aws:ssm:${REGION}:${ACCOUNT}:parameter/dilaya/_platform/dev-agent/apps/automations`;
+    const named = { Null: { "dynamodb:LeadingKeys": "false" } };
+    const own = statementsOf(roleOf(consumer())).filter((s) => !actionsOf(s).every((a) => /^(sqs|scheduler|iam):/.test(a)) && !actionsOf(s).some((a) => a.startsWith("secretsmanager:")));
+    expect(own.map((s) => [s.Effect, s.Action, s.Resource, s.Condition])).toEqual([
+      ["Allow", "execute-api:Invoke", `arn:aws:execute-api:${REGION}:${ACCOUNT}:abc123def4/*/POST/query`, undefined],
+      ["Allow", "dynamodb:GetItem", registry, undefined],
+      ["Allow", "dynamodb:Query", registry, { "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["_automations"] }, ...named }],
+      ["Allow", "dynamodb:GetItem", { "Fn::GetAtt": [table, "Arn"] }, { "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["memberzone#*", "apptransfer#index"] }, ...named }],
+      ["Allow", "lambda:InvokeFunction", expect.stringMatching(new RegExp(`^arn:aws:lambda:${REGION}:${ACCOUNT}:function:.+\\*$`)), undefined],
+      ["Allow", "ssm:GetParameter", param, undefined],
+      ["Allow", "kms:Decrypt", "*", { StringEquals: { "kms:ViaService": `ssm.${REGION}.amazonaws.com`, "kms:EncryptionContext:PARAMETER_ARN": param } }],
+    ]);
+    const secrets = statementsOf(roleOf(consumer())).filter((s) => actionsOf(s).some((a) => a.startsWith("secretsmanager:")));
+    expect(secrets.map((s) => actionsOf(s).sort())).toEqual([["secretsmanager:DescribeSecret", "secretsmanager:GetSecretValue"]]);
+    expect(JSON.stringify(secrets[0].Resource)).toMatch(/capabilitySecretArn/i);
+  });
+
+  test("the functions it may call are the apps', never the connector's own", () => {
+    const [invoke] = statementsOf(roleOf(consumer())).filter((s) => actionsOf(s).includes("lambda:InvokeFunction"));
+    expect(statementsOf(roleOf(handler()), before).some((s) => JSON.stringify(s.Resource).includes(invoke.Resource))).toBe(true);
+    const prefix = invoke.Resource.split(":function:")[1].slice(0, -1);
+    const names = Object.values(resources).filter((r: any) => r.Type === "AWS::Lambda::Function").map((r: any) => r.Properties.FunctionName).filter((n) => typeof n === "string");
+    for (const n of [...names, "AutoStack-Handler", "AutoStack-AutomationsConsumer"]) expect(n.startsWith(prefix)).toBe(false);
+  });
+
+  test("the hourly tick lives in the group that can be deleted, posts what the connector reads, and is no rule's name", () => {
+    const [tick] = Object.values(resources).filter((r: any) => r.Type === "AWS::Scheduler::Schedule") as any[];
+    expect(tick.Properties).toMatchObject({ Name: "rebuild", ScheduleExpression: "rate(1 hour)", FlexibleTimeWindow: { Mode: "OFF" }, Target: { Arn: QUEUE.arn, Input: '{"v":1,"type":"automation-rebuild"}' } });
+    expect(tick.Properties.GroupName).toEqual({ Ref: expect.stringMatching(/^AutomationsScheduleGroup/) });
   });
 
   test("the main Lambda may only post a notice, and its environment does not move", () => {
@@ -172,6 +154,8 @@ describe("on, with the entry and the queue", () => {
     expect(statementsOf(wake)).toEqual([{ Action: "sqs:SendMessage", Effect: "Allow", Resource: QUEUE.arn }]);
     const stmts = statementsOf(roleOf(consumer()));
     expect(stmts.filter((s) => actionsOf(s).some((a) => a.startsWith("scheduler:"))).map((s) => s.Resource)).toEqual([`arn:aws:scheduler:${REGION}:${ACCOUNT}:schedule/AutoStack-automations/*`]);
+    // What run/wakes.ts of the connector sends, and nothing more.
+    expect(stmts.flatMap(actionsOf).filter((a) => a.startsWith("scheduler:")).sort()).toEqual(["scheduler:CreateSchedule", "scheduler:DeleteSchedule", "scheduler:UpdateSchedule"]);
     const pass = stmts.find((s) => actionsOf(s).includes("iam:PassRole"));
     expect(pass.Resource).toEqual({ "Fn::GetAtt": [wake, "Arn"] });
     expect(pass.Condition).toEqual({ StringEquals: { "iam:PassedToService": "scheduler.amazonaws.com" } });
