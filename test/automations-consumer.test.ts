@@ -41,9 +41,9 @@ afterAll(() => {
   for (const r of roots) fs.rmSync(r, { recursive: true, force: true });
 });
 
-interface Case { param?: string; root?: string; visibility?: number; projectEnv?: Record<string, string> }
+interface Case { param?: string; root?: string; visibility?: number; lookupError?: string; projectEnv?: Record<string, string> }
 /** `visibility` = what the CDK CLI's lookup found (absent = no such queue, or not looked up yet). */
-function synth({ param, root = current, visibility, projectEnv = PROJECT_ENV }: Case): { t: Template; stack: cdk.Stack } {
+function synth({ param, root = current, visibility, lookupError, projectEnv = PROJECT_ENV }: Case): { t: Template; stack: cdk.Stack } {
   process.env = {
     ...saved, hereyaProjectRootDir: root, oauthServerUrl: "https://example.eu/oauth/connect", hereyaProjectEnv: JSON.stringify(projectEnv),
     customDomain: "app.example.eu", customDomainZone: "example.eu", wildcardCertificateArn: `arn:aws:acm:${REGION}:${ACCOUNT}:certificate/x`,
@@ -53,9 +53,10 @@ function synth({ param, root = current, visibility, projectEnv = PROJECT_ENV }: 
   if (param !== undefined) process.env.automationsConsumer = param;
   const env = { account: ACCOUNT, region: REGION };
   const app = new cdk.App();
-  if (visibility !== undefined) {
+  if (visibility !== undefined || lookupError) {
     const probe = new cdk.Stack(new cdk.App(), "Probe", { env });
-    app.node.setContext(cdk.ContextProvider.getKey(probe, changeQueueLookup(QUEUE, path.join(root, "dist", "automations-handler.js"))).key, [{ VisibilityTimeout: visibility }]);
+    app.node.setContext(cdk.ContextProvider.getKey(probe, changeQueueLookup(QUEUE, path.join(root, "dist", "automations-handler.js"))).key,
+      lookupError ? { $providerError: lookupError, $dontSaveContext: true } : [{ VisibilityTimeout: visibility }]);
   }
   const stack = new DilayaConnectorLambdaStack(app, "AutoStack", { env });
   return { t: Template.fromStack(stack), stack };
@@ -91,6 +92,10 @@ describe("refused at synth, before anything is deployed", () => {
   test("another value than true / false", () => expect(() => synth({ param: "yes" })).toThrow(/automationsConsumer: "yes"/));
   test("a queue that hides a notice for less than the consumer's timeout", () =>
     expect(() => synth({ param: "true", visibility: 120 })).toThrow(/120 s, less than the consumer's timeout \(300 s\)/));
+  test("a lookup that failed for another reason (a permission, the network) is an error, never « no queue »", () => {
+    const { stack } = synth({ param: "true", lookupError: "AccessDenied" });
+    Annotations.fromStack(stack).hasError("*", Match.stringLikeRegexp("AccessDenied"));
+  });
   test("a table name the stack name cannot be read from", () =>
     expect(() => synth({ param: "true", projectEnv: { ...PROJECT_ENV, registryTableName: "registry" } })).toThrow(/no data stack name/));
 });
