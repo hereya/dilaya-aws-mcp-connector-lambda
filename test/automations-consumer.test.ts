@@ -154,6 +154,8 @@ describe("on, with the entry and the queue", () => {
     expect(statementsOf(wake)).toEqual([{ Action: "sqs:SendMessage", Effect: "Allow", Resource: QUEUE.arn }]);
     const stmts = statementsOf(roleOf(consumer()));
     expect(stmts.filter((s) => actionsOf(s).some((a) => a.startsWith("scheduler:"))).map((s) => s.Resource)).toEqual([`arn:aws:scheduler:${REGION}:${ACCOUNT}:schedule/AutoStack-automations/*`]);
+    // What run/wakes.ts of the connector sends, and nothing more.
+    expect(stmts.flatMap(actionsOf).filter((a) => a.startsWith("scheduler:")).sort()).toEqual(["scheduler:CreateSchedule", "scheduler:DeleteSchedule", "scheduler:UpdateSchedule"]);
     const pass = stmts.find((s) => actionsOf(s).includes("iam:PassRole"));
     expect(pass.Resource).toEqual({ "Fn::GetAtt": [wake, "Arn"] });
     expect(pass.Condition).toEqual({ StringEquals: { "iam:PassedToService": "scheduler.amazonaws.com" } });

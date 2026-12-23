@@ -105,7 +105,7 @@ function createWakeUps(stack: cdk.Stack, consumer: lambda.Function, queue: Chang
   role.addToPolicy(new iam.PolicyStatement({ actions: ["sqs:SendMessage"], resources: [queue.arn] }));
   consumer.addToRolePolicy(
     new iam.PolicyStatement({
-      actions: ["scheduler:CreateSchedule", "scheduler:UpdateSchedule", "scheduler:DeleteSchedule", "scheduler:GetSchedule"],
+      actions: ["scheduler:CreateSchedule", "scheduler:UpdateSchedule", "scheduler:DeleteSchedule"],
       resources: [`arn:aws:scheduler:${stack.region}:${stack.account}:schedule/${name}/*`],
     })
   );
