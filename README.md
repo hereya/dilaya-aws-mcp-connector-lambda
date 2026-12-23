@@ -740,6 +740,31 @@ across organizations = a platform problem, not the model), same alert topic. Out
 - Needs a WIF key: on a secondary pod, `wifKmsKeyArn` too (refused at synth otherwise).
 - Absent, empty or `false` → nothing created, template byte-identical. Any other value fails the synth.
 
+## The automations consumer: `automationsConsumer` (off by default)
+
+`automationsConsumer=true` (`lib/stack/automations-consumer.ts`, `automations-queue.ts`) creates a Lambda of its own that
+reads the **change queue** of `dilaya/aws-sqlite-data` (>= 0.1.73, its README « Watched tables »): `{"v":1,"type":"tables-changed",orgId,appId,tables?}`.
+
+- **The function** runs the connector's own `dist` asset on `automations-handler.handler` (300 s, 512 MB, its own env). Event
+  source: batch 1 (an app that hangs cannot take others' notices with it), **at most 5 at once**, partial batch failures.
+  A flood therefore never takes a slot of the connector's reservation. 300 s < the queue's visibility (360 s): a queue that
+  hides a notice for less than the timeout fails the synth.
+- **The queue's name is derived**, no new input: `registryTableName` is `<data stack>-RegistryTable<hash>-<random>`, the queue
+  `<data stack>-changes`. The connector rebuilds the URL the same way: no connector env var.
+- **Rights**, all written here (the database package exports no `iamPolicy*` for this queue, since those reach the auth Lambda
+  and the site authorizer too): the consumer receives and deletes; the main Lambda gets `sqs:SendMessage` only; the auth
+  Lambda and the site authorizer get nothing. The consumer has no data access yet.
+- **Dated wake-ups**: an EventBridge Scheduler group `<stack>-automations` for one-shot schedules, whose role may only post in
+  the change queue. The consumer manages them (`AUTOMATIONS_QUEUE_ARN`, `AUTOMATIONS_SCHEDULE_GROUP`, `AUTOMATIONS_SCHEDULE_ROLE_ARN`).
+  ⚠️ When the consumer is removed, the group goes, **with its pending schedules**.
+- **Alarms**: consumer errors, a pass at 80 % of the timeout, a wake-up Scheduler dropped. A notice that waits or is set aside
+  is already alarmed on by the database package: nothing here watches the queues.
+- **Asked for, but not possible → nothing is created, with a synth warning, and the deploy goes on**: the connector's bundle has
+  no `automations-handler.js` (older release, rollback), or the queue does not exist (older database package). Unread notices
+  wait 14 days. The queue is looked up at synth by the CDK CLI (Cloud Control `GetResource`, a read); any answer other than
+  « found » or « not found » fails the deploy, so a passing error never removes a running consumer.
+- Absent, empty or `false` → nothing is created, no lookup, template byte-identical. Any other value fails the synth.
+
 ## The dev agent on Bedrock EU: `devAgentBedrockOrgs` (empty by default)
 
 `devAgentBedrockOrgs` (`lib/stack/dev-agent-bedrock.ts`) is a comma-separated list of organization ids
