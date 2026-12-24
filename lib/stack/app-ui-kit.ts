@@ -16,7 +16,8 @@ import { GUARD_LINES } from "./app-ui-frame";
  *     `/` included; listed before the default, which always comes last);
  *   - a viewer-request function: the default's path guard first, then
  *     `/<org>/<app>/<hash>/kit/1/<file>` → `/_kit/1/<file>` for `dilaya.css`
- *     and `dilaya.js` ONLY (anything else → 404). The origin path `/_appui`
+ *     and `dilaya.js`, and for the screens every record shares, `fiche.css` and
+ *     `fiche-<word>.js`, ONLY (anything else → 404). The origin path `/_appui`
  *     makes that S3 key `_appui/_kit/1/<file>`. The cache key is built from
  *     the REWRITTEN uri: every app shares one cached object;
  *   - a cache policy that honours the origin's Cache-Control (min 0). The
@@ -28,14 +29,15 @@ import { GUARD_LINES } from "./app-ui-frame";
  *     its id in the env as APP_UI_DIST_ID (short: 4 KB env cap).
  */
 export const KIT_PATTERN = "/*/kit/1/*";
-export const KIT_FILES = ["dilaya.css", "dilaya.js"];
+/** The names served from the channel (a regular expression's source): the kit, and the records' shared screens. */
+export const KIT_FILES = "dilaya\\.css|dilaya\\.js|fiche\\.css|fiche-[a-z]+\\.js";
 
 /** The kit function's source (built on call: GUARD_LINES comes from a module that imports this one). */
 export function kitFunctionCode(): string {
   return [
     "function handler(event) {",
     ...GUARD_LINES,
-    "  var m = /^\\/[^\\/]+\\/[^\\/]+\\/[^\\/]+\\/kit\\/1\\/(dilaya\\.css|dilaya\\.js)$/.exec(u);",
+    `  var m = /^\\/[^\\/]+\\/[^\\/]+\\/[^\\/]+\\/kit\\/1\\/(${KIT_FILES})$/.exec(u);`,
     "  if (!m) {",
     "    return { statusCode: 404, statusDescription: 'Not Found' };",
     "  }",

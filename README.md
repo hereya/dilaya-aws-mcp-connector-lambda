@@ -796,7 +796,8 @@ Bundles are immutable; the kit is one stylesheet + one script that every bundle 
   HTTPS redirect.
 - **Viewer-request function `AppUiKitRewrite`**: the default behaviour's path guard first (same code:
   `..`, `//`, backslash, encoded `.`/`/`/`\` → 400), then `/<org>/<app>/<hash>/kit/1/<file>` →
-  `/_kit/1/<file>` for `dilaya.css` and `dilaya.js` only; anything else under the pattern → 404. With
+  `/_kit/1/<file>` for `dilaya.css`, `dilaya.js`, and the screens every record shares (`fiche.css`,
+  `fiche-<word>.js`) only; anything else under the pattern → 404. With
   the origin path the S3 key is `_appui/_kit/1/<file>`. The cache key is built from the rewritten URI,
   so every app shares one cached object. (A bundle file of its own under `kit/1/` is shadowed.)
 - **Cache policy `AppUiKitCachePolicy`**: min 0, default 1 day, max 365 days, nothing from the viewer in
