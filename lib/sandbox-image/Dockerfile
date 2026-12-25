@@ -16,7 +16,9 @@
 # hence additionalOsCapabilities ["ALL"] on the image (the agent gets none: setpriv clears them).
 FROM public.ecr.aws/lambda/microvms:al2023-minimal
 
-ARG NODE_VERSION=22.12.0
+# The app's stories are played in this Node's own SQLite: it must know what the real databases know. 22.12.0 was built without
+# the math functions, so a calculation with floor() or ceil() failed every story while it was right (25/12, « no such function: floor »).
+ARG NODE_VERSION=22.23.5
 RUN microdnf install -y --setopt=install_weak_deps=0 tar xz gzip git findutils procps-ng shadow-utils util-linux iproute \
       nss atk at-spi2-atk cups-libs libdrm libxkbcommon libXcomposite libXdamage libXrandr \
       libXfixes libXext libX11 libxcb mesa-libgbm pango alsa-lib \
