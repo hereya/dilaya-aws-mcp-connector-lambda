@@ -4,7 +4,7 @@
 import { Template } from "aws-cdk-lib/assertions";
 import { useStackFixture } from "./core-alarms/helpers";
 import { MAIL_HANDLER } from "../lib/stack/mail-lambda";
-import { MAIL_POLL_ENVELOPE, MAIL_POLL_MAX_CONCURRENCY } from "../lib/stack/mail-poller";
+import { MAIL_POLL_ENVELOPE, MAIL_POLL_MAX_CONCURRENCY, MAIL_SERVER_SILENT_PATTERN } from "../lib/stack/mail-poller";
 
 // Dummy values in prod's SHAPE (no real id): the sqlite-data package's outputs as the connector receives them.
 const PROJECT_ENV = JSON.stringify({
@@ -86,5 +86,15 @@ describe("the mail poller", () => {
   test("an alarm watches the poll queue falling behind", () => {
     const alarms = Object.values(t.findResources("AWS::CloudWatch::Alarm")).filter((a: any) => a.Properties.MetricName === "ApproximateAgeOfOldestMessage" && JSON.stringify(a.Properties.Dimensions).includes("MailPollQueue"));
     expect(alarms).toHaveLength(1);
+  });
+
+  test("a mail server that stays silent rings, once is not enough: the failed polls of the mail Lambda's own log, and nothing else", () => {
+    const filters = Object.values(t.findResources("AWS::Logs::MetricFilter")).filter((f: any) => f.Properties.MetricTransformations[0].MetricName === "MailServerSilent") as any[];
+    expect(filters).toHaveLength(1);
+    expect(filters[0].Properties.FilterPattern).toBe(MAIL_SERVER_SILENT_PATTERN);
+    expect(JSON.stringify(filters[0].Properties.LogGroupName)).toContain("MailFunctionLogs");
+    const alarms = Object.values(t.findResources("AWS::CloudWatch::Alarm")).filter((a: any) => a.Properties.MetricName === "MailServerSilent") as any[];
+    expect(alarms).toHaveLength(1);
+    expect([alarms[0].Properties.Threshold, alarms[0].Properties.Period, alarms[0].Properties.EvaluationPeriods]).toEqual([4, 1800, 1]);
   });
 });

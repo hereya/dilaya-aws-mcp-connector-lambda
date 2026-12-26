@@ -59,9 +59,15 @@ describe("kit function code", () => {
     expect(run("/org2/app9/def456/kit/1/dilaya.js")).toEqual({ uri: "/_kit/1/dilaya.js" });
   });
 
+  it("rewrites the records' shared screens the same way", () => {
+    for (const f of ["fiche.css", "fiche-common.js", "fiche-form.js", "fiche-sheet.js", "fiche-list.js", "fiche-lists.js", "fiche-home.js"]) {
+      expect(run(`/org1/app1/abc123/kit/1/${f}`)).toEqual({ uri: `/_kit/1/${f}` });
+    }
+  });
+
   it("answers 404 for any other file or shape", () => {
     for (const bad of [
-      "/o/a/h/kit/1/other.js", "/o/a/h/kit/1/dilaya.css.map", "/o/a/h/kit/1/dilaya.cssx", "/o/a/h/kit/1/",
+      "/o/a/h/kit/1/other.js", "/o/a/h/kit/1/fiche.js", "/o/a/h/kit/1/fiche-.js", "/o/a/h/kit/1/fiche-a.css", "/o/a/h/kit/1/fiche-a/b.js", "/o/a/h/kit/1/xfiche.css", "/o/a/h/kit/1/dilaya.css.map", "/o/a/h/kit/1/dilaya.cssx", "/o/a/h/kit/1/",
       "/o/a/kit/1/dilaya.css", "/o/a/h/x/kit/1/dilaya.css", "/o/a/h/kit/2/dilaya.css", "/o/a/h/kit/1/sub/dilaya.js",
     ]) expect(run(bad).statusCode).toBe(404);
   });
