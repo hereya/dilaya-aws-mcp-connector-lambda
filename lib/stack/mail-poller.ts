@@ -4,6 +4,7 @@ import * as events from "aws-cdk-lib/aws-events";
 import * as targets from "aws-cdk-lib/aws-events-targets";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
+import * as logs from "aws-cdk-lib/aws-logs";
 import * as sqs from "aws-cdk-lib/aws-sqs";
 import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import type { StackContext } from "./context";
@@ -45,7 +46,41 @@ export const MAIL_POLL_ORGS_PK = "mailpoll#orgs";
 /** The Data API routes the poller uses — data routes only. */
 export const MAIL_DATA_ROUTES = ["POST/query", "POST/batch-execute"] as const;
 
-export function createMailPoller(stack: cdk.Stack, ctx: StackContext, mailFn: lambda.Function, timeout: cdk.Duration): void {
+/**
+ * A mailbox whose mail server does not answer once is that server's hiccup (5 polls in ten days of December): the connector answers the person 424,
+ * which rings nothing. The same thing again and again is told: a mailbox is polled every 5 minutes, so one that stays silent for 20 minutes, or
+ * several at once (then it may well be our own way out), reaches the threshold.
+ */
+export const MAIL_SERVER_SILENT_THRESHOLD = 4;
+export const MAIL_SERVER_SILENT_WINDOW_MINUTES = 30;
+/** The connector's `mail_poll` line (src/mail/poll/run.ts): a poll that failed because the mail server did. */
+export const MAIL_SERVER_SILENT_PATTERN =
+  '{ $.type = "mail_poll" && ($.code = "MAIL_TIMEOUT" || $.code = "MAIL_HOST_UNREACHABLE" || $.code = "MAIL_TLS") }';
+
+function alarmOnSilentServers(stack: cdk.Stack, ctx: StackContext, logGroup: logs.ILogGroup): void {
+  const silent = new logs.MetricFilter(stack, "MailServerSilentFilter", {
+    logGroup,
+    metricNamespace: "Dilaya/Mail",
+    metricName: "MailServerSilent",
+    filterPattern: logs.FilterPattern.literal(MAIL_SERVER_SILENT_PATTERN),
+    metricValue: "1",
+    defaultValue: 0,
+  });
+  ctx.alertOn(
+    new cloudwatch.Alarm(stack, "MailServerSilentAlarm", {
+      metric: silent.metric({ period: cdk.Duration.minutes(MAIL_SERVER_SILENT_WINDOW_MINUTES), statistic: "Sum" }),
+      threshold: MAIL_SERVER_SILENT_THRESHOLD,
+      evaluationPeriods: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+      alarmDescription:
+        `Dilaya mails: >= ${MAIL_SERVER_SILENT_THRESHOLD} polls in ${MAIL_SERVER_SILENT_WINDOW_MINUTES} min got no answer from a mail server. ` +
+        "One mailbox_id in the mail_poll lines = its provider (Gmail, iCloud, OVH...) is down, nothing to repair here; several providers at once = our own way out.",
+    })
+  );
+}
+
+export function createMailPoller(stack: cdk.Stack, ctx: StackContext, mailFn: lambda.Function, timeout: cdk.Duration, logGroup: logs.ILogGroup): void {
   const queue = new sqs.Queue(stack, "MailPollQueue", {
     encryption: sqs.QueueEncryption.SQS_MANAGED,
     enforceSSL: true,
@@ -113,4 +148,6 @@ export function createMailPoller(stack: cdk.Stack, ctx: StackContext, mailFn: la
       alarmDescription: "Dilaya mails: the poll queue's oldest message is >= 10 min old twice in a row (the pollers fall behind).",
     })
   );
+
+  alarmOnSilentServers(stack, ctx, logGroup);
 }

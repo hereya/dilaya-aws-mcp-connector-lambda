@@ -126,5 +126,5 @@ export function createMailLambda(stack: cdk.Stack, ctx: StackContext): void {
     })
   );
 
-  createMailPoller(stack, ctx, mailFn, MAIL_TIMEOUT); // last: new resources + the mail Lambda's own grants and env
+  createMailPoller(stack, ctx, mailFn, MAIL_TIMEOUT, logGroup); // last: new resources + the mail Lambda's own grants and env
 }
