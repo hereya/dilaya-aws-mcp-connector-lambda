@@ -724,7 +724,7 @@ Worker IAM: `kms:Sign` on the WIF signing key, SSM reads under `/dilaya/_platfor
 `sqs:SendMessage` on its own queue (continuation). Alarms: DLQ depth ≥ 1, worker Errors ≥ 1 (5 min),
 on the Telegram relay like the others. Failed tool calls (0.1.168, `lib/stack/dev-agent-tool-alarms.ts`):
 metric filters on the worker's log group, namespace `Dilaya/DevAgent` — `DevAgentToolFailures`
-{Tool, Code} and `DevAgentToolFailuresTotal` on `{ $.type = "devagent_tool" }`, `DevAgentRepeatFailures`
+{Tool, Code} and `DevAgentToolFailuresTotal` on `{ $.type = "devagent_tool" }` (the total, which rings, leaves out the organizations of `devAgentAlarmQuietOrgs`), `DevAgentRepeatFailures`
 {Tool, Code} on `{ $.type = "devagent_repeat_failure" }` — and one alarm, total ≥ 20 in 1 h (a burst
 across organizations = a platform problem, not the model), same alert topic. Outputs: `DevAgentQueueUrl`, `DevAgentQueueArn`,
 `DevAgentDlqUrl`, `DevAgentWorkerName`.
@@ -826,7 +826,8 @@ Bundles are immutable; the kit is one stylesheet + one script that every bundle 
   HTTPS redirect.
 - **Viewer-request function `AppUiKitRewrite`**: the default behaviour's path guard first (same code:
   `..`, `//`, backslash, encoded `.`/`/`/`\` → 400), then `/<org>/<app>/<hash>/kit/1/<file>` →
-  `/_kit/1/<file>` for `dilaya.css` and `dilaya.js` only; anything else under the pattern → 404. With
+  `/_kit/1/<file>` for `dilaya.css`, `dilaya.js`, and the screens every record shares (`fiche.css`,
+  `fiche-<word>.js`) only; anything else under the pattern → 404. With
   the origin path the S3 key is `_appui/_kit/1/<file>`. The cache key is built from the rewritten URI,
   so every app shares one cached object. (A bundle file of its own under `kit/1/` is shadowed.)
 - **Cache policy `AppUiKitCachePolicy`**: min 0, default 1 day, max 365 days, nothing from the viewer in

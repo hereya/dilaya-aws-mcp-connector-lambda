@@ -24,6 +24,7 @@ afterAll(() => {
 function synth(env: Record<string, string>): Template {
   process.env = { ...saved, hereyaProjectRootDir: root, oauthServerUrl: "https://example.eu/oauth/connect", hereyaProjectEnv: JSON.stringify(PROJECT_ENV) };
   delete process.env.devAgentWorker;
+  delete process.env.devAgentAlarmQuietOrgs;
   Object.assign(process.env, env);
   return Template.fromStack(new DilayaConnectorLambdaStack(new cdk.App(), "DevAgentToolsStack", { env: { account: "123456789012", region: "eu-west-1" } }));
 }
@@ -57,6 +58,19 @@ describe("worker on", () => {
     const rep = byName(t, "DevAgentRepeatFailures");
     expect(rep.FilterPattern).toBe('{ $.type = "devagent_repeat_failure" }');
     expect(rep.MetricTransformations[0].Dimensions).toEqual([{ Key: "Tool", Value: "$.tool" }, { Key: "Code", Value: "$.code" }]);
+  });
+
+  it("leaves the quiet organizations out of the total that rings, and only there", () => {
+    const [a, b] = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
+    const q = synth({ devAgentWorker: "true", devAgentAlarmQuietOrgs: `${a}, ${b}` });
+    expect(byName(q, "DevAgentToolFailuresTotal").FilterPattern).toBe(`{ ($.type = "devagent_tool") && ($.org != "${a}") && ($.org != "${b}") }`);
+    expect(byName(q, "DevAgentToolFailures").FilterPattern).toBe('{ $.type = "devagent_tool" }');
+    expect(byName(q, "DevAgentRepeatFailures").FilterPattern).toBe('{ $.type = "devagent_repeat_failure" }');
+  });
+
+  it("refuses a list that would silence everyone, hold a typo, or not fit in a pattern", () => {
+    const many = Array.from({ length: 11 }, (_, i) => `11111111-1111-4111-8111-1111111111${10 + i}`).join(",");
+    for (const bad of ["*", "not-an-id", many]) expect(() => synth({ devAgentWorker: "true", devAgentAlarmQuietOrgs: bad })).toThrow(/devAgentAlarmQuietOrgs/);
   });
 
   it("alarms when the total reaches 20 in one hour", () => {

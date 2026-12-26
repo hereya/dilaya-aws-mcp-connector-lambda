@@ -2,11 +2,25 @@ import * as cdk from "aws-cdk-lib/core";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
 import * as logs from "aws-cdk-lib/aws-logs";
 import type { StackContext } from "./context";
+import { parseOrgList } from "./org-list";
 
 /** Failed integrated-agent tool calls, summed over all tools and codes, that ring the alarm in one hour. */
 export const TOOL_FAILURES_THRESHOLD = 20;
 export const TOOL_FAILURES_WINDOW_MINUTES = 60;
 export const TOOL_FAILURES_NAMESPACE = "Dilaya/DevAgent";
+/** Organizations whose failures do not ring (the platform's own test ones). Empty = everyone counts. */
+export const QUIET_ORGS_PARAM = "devAgentAlarmQuietOrgs";
+/** A filter pattern holds 1024 characters; each organization takes about sixty. */
+export const MAX_QUIET_ORGS = 10;
+
+/** What the ALARM counts: every failed call, but for the quiet organizations. "*" is refused: it would silence everyone. */
+export function countedPattern(): string {
+  const orgs = parseOrgList(QUIET_ORGS_PARAM);
+  if (orgs.includes("*")) throw new Error(`${QUIET_ORGS_PARAM} does not take "*": the alarm would never ring`);
+  if (orgs.length > MAX_QUIET_ORGS) throw new Error(`${QUIET_ORGS_PARAM} takes at most ${MAX_QUIET_ORGS} organizations`);
+  if (orgs.length === 0) return '{ $.type = "devagent_tool" }';
+  return `{ ($.type = "devagent_tool") ${orgs.map((o) => `&& ($.org != "${o}")`).join(" ")} }`;
+}
 
 /**
  * Platform problems seen through the integrated agent's failed tool calls.
@@ -18,7 +32,8 @@ export const TOOL_FAILURES_NAMESPACE = "Dilaya/DevAgent";
  *
  *   DevAgentToolFailures{Tool, Code}  — per tool and code, to read WHICH one (no alarm: an alarm needs
  *                                        a fixed dimension set);
- *   DevAgentToolFailuresTotal         — the same lines, no dimension: the alarm, ≥ 20 in 1 h;
+ *   DevAgentToolFailuresTotal         — the same lines, no dimension, without the organizations of
+ *                                        devAgentAlarmQuietOrgs: the alarm, ≥ 20 in 1 h;
  *   DevAgentRepeatFailures{Tool, Code} — repeated identical failures inside one run (no alarm).
  *
  * The alarm reaches the alert topic the worker's other alarms use (`ctx.alertOn`).
@@ -37,7 +52,7 @@ export function createDevAgentToolAlarms(stack: cdk.Stack, ctx: StackContext, lo
     logGroup,
     metricNamespace: TOOL_FAILURES_NAMESPACE,
     metricName: "DevAgentToolFailuresTotal",
-    filterPattern: pattern,
+    filterPattern: logs.FilterPattern.literal(countedPattern()),
     metricValue: "1",
     defaultValue: 0,
   });
@@ -59,7 +74,7 @@ export function createDevAgentToolAlarms(stack: cdk.Stack, ctx: StackContext, lo
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
       alarmDescription:
         `Dilaya dev agent: ${TOOL_FAILURES_THRESHOLD}+ failed tool calls in ${TOOL_FAILURES_WINDOW_MINUTES} min ` +
-        "across all organizations — suspect the platform (sandbox image, permissions, a size limit) before the " +
+        "across the organizations counted (all but devAgentAlarmQuietOrgs) — suspect the platform (sandbox image, permissions, a size limit) before the " +
         "model. WHICH tool and code: metric DevAgentToolFailures (dimensions Tool, Code), or the DevAgentWorker " +
         "log group, lines `devagent_tool` (`reason` = allow-listed phrases). Runs stuck on one error: " +
         "`devagent_repeat_failure` lines / metric DevAgentRepeatFailures.",

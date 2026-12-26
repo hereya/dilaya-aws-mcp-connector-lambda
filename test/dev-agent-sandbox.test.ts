@@ -128,3 +128,10 @@ test("the image directory has a Dockerfile FROM the managed base and the control
   expect(code).not.toMatch(/nftables/);
   expect(code).toMatch(/^COPY [^\n]*egress\.mjs[^\n]*forwarder\.mjs/m);
 });
+
+test("the image's Node carries a SQLite with the math functions (floor, ceil), as the real databases do", () => {
+  const df = fs.readFileSync(path.join(SANDBOX_IMAGE_DIR, "Dockerfile"), "utf8");
+  const [major, minor] = /^ARG NODE_VERSION=(\d+)\.(\d+)\.\d+$/m.exec(df)!.slice(1).map(Number);
+  // Seen failing on 22.12.0 and passing on 22.23.5 (official builds).
+  expect(major! > 22 || (major === 22 && minor! >= 23)).toBe(true);
+});
