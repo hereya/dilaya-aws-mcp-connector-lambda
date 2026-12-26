@@ -753,10 +753,15 @@ reads the **change queue** of `dilaya/aws-sqlite-data` (>= 0.1.73, its README «
   `<data stack>-changes`. The connector rebuilds the URL the same way: no connector env var.
 - **Rights**, all written here (the database package exports no `iamPolicy*` for this queue, since those reach the auth Lambda
   and the site authorizer too): the consumer receives and deletes; the main Lambda gets `sqs:SendMessage` only; the auth
-  Lambda and the site authorizer get nothing. The consumer has no data access yet.
+  Lambda and the site authorizer get nothing.
+- **What the consumer may read and call** (`lib/stack/automations-rights.ts`), on its role alone: the Data API's `POST /query` with the
+  capability secret; `GetItem` on the registry, and `Query` on its `_automations` partition only; `GetItem` on two kinds of app-state rows
+  (a member's time zone, the apps being transferred); `lambda:InvokeFunction` on the apps' own functions; one SSM parameter,
+  `/dilaya/_platform/dev-agent/apps/automations`, which switches the feature on per organization. No table is written directly.
 - **Dated wake-ups**: an EventBridge Scheduler group `<stack>-automations` for one-shot schedules, whose role may only post in
   the change queue. The consumer manages them (`AUTOMATIONS_QUEUE_ARN`, `AUTOMATIONS_SCHEDULE_GROUP`, `AUTOMATIONS_SCHEDULE_ROLE_ARN`).
-  ⚠️ When the consumer is removed, the group goes, **with its pending schedules**.
+  ⚠️ When the consumer is removed, the group goes, **with its pending schedules**. A recurring schedule in the same group (`rebuild`, every
+  hour) has the connector put back those its register still wants.
 - **Alarms**: consumer errors, a pass at 80 % of the timeout, a wake-up Scheduler dropped. A notice that waits or is set aside
   is already alarmed on by the database package: nothing here watches the queues.
 - **Asked for, but not possible → nothing is created, with a synth warning, and the deploy goes on**: the connector's bundle has

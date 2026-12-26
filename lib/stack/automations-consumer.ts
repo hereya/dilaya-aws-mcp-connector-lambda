@@ -8,6 +8,7 @@ import * as sqs from "aws-cdk-lib/aws-sqs";
 import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import * as path from "path";
 import { findChangeQueue, type ChangeQueue } from "./automations-queue";
+import { grantAutomationsData } from "./automations-rights";
 import type { StackContext } from "./context";
 
 /**
@@ -28,7 +29,7 @@ import type { StackContext } from "./context";
  *   - the main Lambda: sqs:SendMessage, nothing else (a person's answer asks for a new pass). It derives the URL;
  *   - the Scheduler role: sqs:SendMessage, nothing else;
  *   - the auth Lambda, the site authorizer: nothing.
- * The function has NO data access yet: the pass itself brings the grants it needs, on this role only.
+ * What it may read and call to do its work: ./automations-rights.ts, on this role only.
  */
 export const PARAM = "automationsConsumer";
 export const CONSUMER_HANDLER = "automations-handler.handler";
@@ -39,6 +40,9 @@ export const CONSUMER_CONCURRENCY = 5;
 /** One notice = one app. Alone in its invocation, an app that hangs cannot take others' notices down with it. */
 export const CONSUMER_BATCH = 1;
 export const SLOW_FRACTION = 0.8;
+/** The hourly tick that puts missing dated wake-ups back (connector src/automations/notice.ts REBUILD_BODY, byte for byte). */
+export const REBUILD_RATE = "rate(1 hour)";
+export const REBUILD_BODY = '{"v":1,"type":"automation-rebuild"}';
 
 export function automationsConsumerEnabled(): boolean {
   const value = process.env[PARAM];
@@ -49,7 +53,7 @@ export function automationsConsumerEnabled(): boolean {
 
 export function createAutomationsConsumer(stack: cdk.Stack, ctx: StackContext): void {
   if (!automationsConsumerEnabled()) return;
-  const queue = findChangeQueue(stack, ctx, CONSUMER_TIMEOUT);
+  const queue = ctx.plainEnv["dataApiUrl"] ? findChangeQueue(stack, ctx, CONSUMER_TIMEOUT) : "no dataApiUrl, so no data to read";
   if (typeof queue === "string") {
     cdk.Annotations.of(stack).addWarningV2("dilaya:automationsConsumer", `${PARAM}=true, but nothing is created: ${queue}.`);
     return;
@@ -76,6 +80,7 @@ export function createAutomationsConsumer(stack: cdk.Stack, ctx: StackContext): 
     })
   );
   ctx.fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["sqs:SendMessage"], resources: [queue.arn] }));
+  grantAutomationsData(stack, ctx, consumer);
 
   const group = createWakeUps(stack, consumer, queue);
   createConsumerAlarms(stack, ctx, consumer, group);
@@ -85,7 +90,8 @@ export function createAutomationsConsumer(stack: cdk.Stack, ctx: StackContext): 
 /**
  * Dated wake-ups (« send this mail on the 12th at 10:00 »): one one-shot EventBridge schedule each, whose target is
  * the change queue. Same shape as ./notify-scheduler.ts, but the names travel in the consumer's own environment.
- * ⚠️ Removing the consumer removes the group, and the pending schedules with it: they must be rebuilt from the register.
+ * ⚠️ Removing the consumer removes the group, and the pending schedules with it. Created again, it comes back with the
+ * hourly tick below, which has the connector put them back from its register.
  */
 function createWakeUps(stack: cdk.Stack, consumer: lambda.Function, queue: ChangeQueue): string {
   const name = `${stack.stackName}-automations`;
@@ -99,7 +105,7 @@ function createWakeUps(stack: cdk.Stack, consumer: lambda.Function, queue: Chang
   role.addToPolicy(new iam.PolicyStatement({ actions: ["sqs:SendMessage"], resources: [queue.arn] }));
   consumer.addToRolePolicy(
     new iam.PolicyStatement({
-      actions: ["scheduler:CreateSchedule", "scheduler:UpdateSchedule", "scheduler:DeleteSchedule", "scheduler:GetSchedule"],
+      actions: ["scheduler:CreateSchedule", "scheduler:UpdateSchedule", "scheduler:DeleteSchedule"],
       resources: [`arn:aws:scheduler:${stack.region}:${stack.account}:schedule/${name}/*`],
     })
   );
@@ -113,6 +119,13 @@ function createWakeUps(stack: cdk.Stack, consumer: lambda.Function, queue: Chang
   consumer.addEnvironment("AUTOMATIONS_QUEUE_ARN", queue.arn); // a schedule's target
   consumer.addEnvironment("AUTOMATIONS_SCHEDULE_GROUP", group.ref);
   consumer.addEnvironment("AUTOMATIONS_SCHEDULE_ROLE_ARN", role.roleArn);
+  new scheduler.CfnSchedule(stack, "AutomationsRebuildTick", {
+    name: "rebuild", // a rule's own schedule is named auto_…: never the same
+    groupName: group.ref,
+    scheduleExpression: REBUILD_RATE,
+    flexibleTimeWindow: { mode: "OFF" },
+    target: { arn: queue.arn, roleArn: role.roleArn, input: REBUILD_BODY },
+  });
   return name;
 }
 
