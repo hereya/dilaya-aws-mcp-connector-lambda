@@ -68,6 +68,7 @@ import { grantConnectorAppLlmBedrock } from "./stack/app-llm-bedrock";
 import { createNotifyScheduler } from "./stack/notify-scheduler";
 import { createMailLambda } from "./stack/mail-lambda";
 import { createInboundMail } from "./stack/inbound-mail";
+import { createAutomationsConsumer } from "./stack/automations-consumer";
 
 /**
  * The connector's deploy stack, as an ordered list of build steps.
@@ -129,7 +130,6 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     grantCognitoProvisioning(this, ctx);
 
     // --- Custom domain + DNS ---
-
     const { customDomain, customDomainZone } = ctx;
     if (customDomain && customDomainZone) {
       if (!ctx.wildcardCertificateArn) {
@@ -157,9 +157,7 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
         appContentOutputs(this, ctx);
       }
 
-      // -------------------------------------------------------------------
-      // CloudFront distribution for frontend (*.{customDomain})
-      // -------------------------------------------------------------------
+      // --- CloudFront distribution for frontend (*.{customDomain}) ---
 
       // Once per account (us-east-1 cert, global CloudFront function name,
       // *.<customDomain> record): never on a secondary pod (pod-topology.ts).
@@ -216,5 +214,6 @@ export class DilayaConnectorLambdaStack extends cdk.Stack {
     createNotifyScheduler(this, ctx); // last: scheduled notifications (EventBridge Scheduler group + invoke role, three connector statements, two env vars)
     createMailLambda(this, ctx); // last: personal mailboxes (KMS key + mail Lambda + its poller: schedule, queue, alarms; two connector statements, no connector env var)
     createInboundMail(this, ctx); // last: app addresses (SES receiving), inert unless inboundMail=true (then new resources + one connector statement)
+    createAutomationsConsumer(this, ctx); // last: inert unless automationsConsumer=true (then new resources + one connector statement)
   }
 }
