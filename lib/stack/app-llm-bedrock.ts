@@ -32,14 +32,19 @@ export function appLlmProvider(): "openai" | null {
 
 export function grantConnectorAppLlmBedrock(stack: cdk.Stack, ctx: StackContext): void {
   if (appLlmProvider() === "openai") ctx.fn.addEnvironment(APP_LLM_PROVIDER_ENV, "openai");
-  if (cdk.Token.isUnresolved(stack.region) || !/^eu-/.test(stack.region)) return;
+  for (const s of appLlmBedrockStatements(stack)) ctx.fn.addToRolePolicy(s);
+}
+
+/** The statement pair above, for the one role that gets it; none outside an EU region. */
+export function appLlmBedrockStatements(stack: cdk.Stack): iam.PolicyStatement[] {
+  if (cdk.Token.isUnresolved(stack.region) || !/^eu-/.test(stack.region)) return [];
   const profile = `arn:aws:bedrock:${stack.region}:${stack.account}:inference-profile/eu.${APP_LLM_BEDROCK_MODEL}`;
-  ctx.fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["bedrock:InvokeModel"], resources: [profile] }));
-  ctx.fn.addToRolePolicy(
+  return [
+    new iam.PolicyStatement({ actions: ["bedrock:InvokeModel"], resources: [profile] }),
     new iam.PolicyStatement({
       actions: ["bedrock:InvokeModel"],
       resources: EU_PROFILE_REGIONS.map((r) => `arn:aws:bedrock:${r}::foundation-model/${APP_LLM_BEDROCK_MODEL}`),
       conditions: { StringLike: { "bedrock:InferenceProfileArn": [profile] } },
-    })
-  );
+    }),
+  ];
 }

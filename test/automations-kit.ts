@@ -1,4 +1,4 @@
-// The automations' consumer, synthesized with and without its switch and its queue. Imported by a test file, it brings its set-up.
+// The automations' consumer (and the replies' writer that comes with it), synthesized with and without its switch and its queue. Imported by a test file, it brings its set-up.
 import * as cdk from "aws-cdk-lib/core";
 import { Template } from "aws-cdk-lib/assertions";
 import * as fs from "fs";
@@ -22,39 +22,42 @@ export const PROJECT_ENV: Record<string, string> = {
 
 const saved = { ...process.env };
 const roots: string[] = [];
-function makeRoot(withEntry: boolean): string {
+function makeRoot(...entries: string[]): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "connector-automations-"));
   fs.mkdirSync(path.join(root, "dist"));
   fs.writeFileSync(path.join(root, "dist", "handler.js"), "exports.handler=async()=>({});");
-  if (withEntry) fs.writeFileSync(path.join(root, "dist", "automations-handler.js"), "exports.handler=async()=>({batchItemFailures:[]});");
+  for (const e of entries) fs.writeFileSync(path.join(root, "dist", `${e}.js`), "exports.handler=async()=>({batchItemFailures:[]});");
   roots.push(root);
   return root;
 }
-export const root = { current: "", older: "" };
+/** `replies` = a bundle that also has the entry of the replies' writer. */
+export const root = { current: "", older: "", replies: "" };
 beforeAll(() => {
-  root.current = makeRoot(true);
-  root.older = makeRoot(false);
+  root.current = makeRoot("automations-handler");
+  root.older = makeRoot();
+  root.replies = makeRoot("automations-handler", "replies-handler");
 });
 afterAll(() => {
   process.env = saved;
   for (const r of roots) fs.rmSync(r, { recursive: true, force: true });
 });
 
-export interface Case { param?: string; root?: string; visibility?: number; lookupError?: string; projectEnv?: Record<string, string> }
+export interface Case { param?: string; root?: string; visibility?: number; lookupError?: string; projectEnv?: Record<string, string>; region?: string; env?: Record<string, string> }
 /** `visibility` = what the CDK CLI's lookup found (absent = no such queue, or not looked up yet). */
-export function synth({ param, root: from = root.current, visibility, lookupError, projectEnv = PROJECT_ENV }: Case): { t: Template; stack: cdk.Stack } {
+export function synth({ param, root: from = root.current, visibility, lookupError, projectEnv = PROJECT_ENV, region = REGION, env: more = {} }: Case): { t: Template; stack: cdk.Stack } {
   process.env = {
     ...saved, hereyaProjectRootDir: from, oauthServerUrl: "https://example.eu/oauth/connect", hereyaProjectEnv: JSON.stringify(projectEnv),
     customDomain: "app.example.eu", customDomainZone: "example.eu", wildcardCertificateArn: `arn:aws:acm:${REGION}:${ACCOUNT}:certificate/x`,
     telegramBotTokenParam: "/dummy/token", telegramChatId: "1", // the alarm relay exists, so an alarm carries actions
+    ...more,
   };
   delete process.env.automationsConsumer;
   if (param !== undefined) process.env.automationsConsumer = param;
-  const env = { account: ACCOUNT, region: REGION };
+  const env = { account: ACCOUNT, region };
   const app = new cdk.App();
   if (visibility !== undefined || lookupError) {
     const probe = new cdk.Stack(new cdk.App(), "Probe", { env });
-    app.node.setContext(cdk.ContextProvider.getKey(probe, changeQueueLookup(QUEUE, path.join(from, "dist", "automations-handler.js"))).key,
+    app.node.setContext(cdk.ContextProvider.getKey(probe, changeQueueLookup(changeQueueOf(DATA_STACK, region, ACCOUNT), path.join(from, "dist", "automations-handler.js"))).key,
       lookupError ? { $providerError: lookupError, $dontSaveContext: true } : [{ VisibilityTimeout: visibility }]);
   }
   const stack = new DilayaConnectorLambdaStack(app, "AutoStack", { env });

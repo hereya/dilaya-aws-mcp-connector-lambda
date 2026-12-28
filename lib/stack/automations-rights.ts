@@ -23,7 +23,7 @@ export const STATE_KEYS = ["memberzone#*", "apptransfer#index"];
 export const SWITCH_PARAM = `${DEV_AGENT_SSM_PREFIX}/apps/automations`;
 
 /** ForAllValues alone is true of a request that names no key at all: such a request must not pass. */
-const KEY_NAMED = { Null: { "dynamodb:LeadingKeys": "false" } };
+export const KEY_NAMED = { Null: { "dynamodb:LeadingKeys": "false" } };
 
 export function grantAutomationsData(stack: cdk.Stack, ctx: StackContext, consumer: lambda.Function): void {
   const dataApiUrl = ctx.plainEnv["dataApiUrl"]!;

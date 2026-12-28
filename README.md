@@ -770,6 +770,30 @@ reads the **change queue** of `dilaya/aws-sqlite-data` (>= 0.1.73, its README «
   « found » or « not found » fails the deploy, so a passing error never removes a running consumer.
 - Absent, empty or `false` → nothing is created, no lookup, template byte-identical. Any other value fails the synth.
 
+### The writer of the mail replies (same parameter, >= 0.1.197)
+
+`lib/stack/replies-writer.ts`, `replies-writer-rights.ts`, `replies-writer-alarms.ts`: created with the consumer, when the connector's bundle also has
+`replies-handler.js`, the stack is in an EU region and there is a file storage; otherwise nothing but a synth warning, and the
+connector goes on writing in its five-minute tick. It leaves **drafts**: no path of its code sends a mail. That is a promise of the
+code, not of its rights: its role may call the mail Lambda, which can also send, and write in any app's database through `/query`.
+
+- **A Lambda of its own** (`replies-handler.handler`, 240 s, 512 MB, its own env), not more rights on the consumer: that one calls
+  the customers' functions and must not hold a mailbox, a model or files.
+- **Its queue** `<stack>-mail-replies.fifo` (name derived by the connector, no env var there) carries `{"v":1,"type":"mail-replies",orgId}`:
+  an id, never a mail. FIFO: one group per organization (one has one slot at most, the others get their turn), one message per
+  organization and tick (deduplication id). Batch 1, 2 at once, hidden 6 min (> 240 s), kept 20 min (the tick asks again every
+  5 min), set aside after 2 failures in `<stack>-mail-replies-dlq.fifo` (one day: an id
+  nobody needs, and the alarm stays lit as long as it is there).
+- **The connector role** gains `sqs:SendMessage` on that queue, nothing else. **The writer's role**: `POST /query` of the Data API, no
+  other route (a transaction or a batch is refused), and the capability secret; `GetItem` on the registry; on app-state `GetItem` (time zone, transfers, spend) and `UpdateItem` (the three
+  spend counters), by key prefix; the mail Lambda; one Bedrock model through its EU profile; `GetObject` on the files joined to a row
+  (`*/fiches/*`), `PutObject`/`DeleteObject` under `_mailout/`; two SSM parameters; `sqs:SendMessage` on the change queue.
+- **Alarms**: a failure on our side caught within a turn (metric `Dilaya/Mail` `RepliesFailed`, from its log lines: a right missing, a cost
+  not counted; never a mailbox that is silent), a turn set aside, a crash, turns at 90 % of the timeout for 15 min, an organization that
+  waited 10 min.
+- **Removing it** (parameter, or an older bundle) removes the queue and what is in it: the replies are rows of the database, not
+  messages, and the tick writes them again by itself.
+
 ## The dev agent on Bedrock EU: `devAgentBedrockOrgs` (empty by default)
 
 `devAgentBedrockOrgs` (`lib/stack/dev-agent-bedrock.ts`) is a comma-separated list of organization ids

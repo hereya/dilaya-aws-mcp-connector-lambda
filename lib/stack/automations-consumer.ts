@@ -10,6 +10,7 @@ import * as path from "path";
 import { findChangeQueue, type ChangeQueue } from "./automations-queue";
 import { grantAutomationsData } from "./automations-rights";
 import type { StackContext } from "./context";
+import { createRepliesWriter } from "./replies-writer";
 
 /**
  * The automations' CONSUMER: a Lambda of its own that reads the database package's change queue (« in this app, these
@@ -85,6 +86,7 @@ export function createAutomationsConsumer(stack: cdk.Stack, ctx: StackContext): 
   const group = createWakeUps(stack, consumer, queue);
   createConsumerAlarms(stack, ctx, consumer, group);
   new cdk.CfnOutput(stack, "AutomationsConsumerName", { value: consumer.functionName });
+  createRepliesWriter(stack, ctx, queue); // last: the mail replies' own Lambda, inert when the bundle has no such entry
 }
 
 /**
