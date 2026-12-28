@@ -1,5 +1,6 @@
 import { Annotations, Match, type Template } from "aws-cdk-lib/assertions";
 import { repliesQueueName } from "../lib/stack/replies-writer";
+import { REPLIES_FAILED_PATTERN } from "../lib/stack/replies-writer-alarms";
 import { ACCOUNT, PROJECT_ENV, QUEUE, REGION, root, synth, type Case } from "./automations-kit";
 
 // The writer of the mail replies (lib/stack/replies-writer.ts): it comes with the automations' consumer, only when it can work;
@@ -88,12 +89,12 @@ describe("on, with the entry", () => {
     expect(resources[idOf("MailFunction", "AWS::Lambda::Function")].Properties.FunctionName).toBe("AutoStack-mailbox");
   });
 
-  test("the queue: one group per organization, encrypted, forgotten after 20 min, set aside after 2 failures for 14 days", () => {
+  test("the queue: one group per organization, encrypted, forgotten after 20 min, set aside after 2 failures for one day", () => {
     expect(resources[queue()].Properties).toEqual({
       QueueName: "AutoStack-mail-replies.fifo", FifoQueue: true, ContentBasedDeduplication: false, SqsManagedSseEnabled: true, VisibilityTimeout: 360, MessageRetentionPeriod: 1200,
       RedrivePolicy: { deadLetterTargetArn: arnOf(dlq()), maxReceiveCount: 2 },
     });
-    expect(resources[dlq()].Properties).toEqual({ QueueName: "AutoStack-mail-replies-dlq.fifo", FifoQueue: true, ContentBasedDeduplication: false, SqsManagedSseEnabled: true, MessageRetentionPeriod: 1209600 });
+    expect(resources[dlq()].Properties).toEqual({ QueueName: "AutoStack-mail-replies-dlq.fifo", FifoQueue: true, ContentBasedDeduplication: false, SqsManagedSseEnabled: true, MessageRetentionPeriod: 86400 });
     const q = resources[queue()].Properties;
     expect(q.VisibilityTimeout).toBeGreaterThan(resources[writer()].Properties.Timeout);
     expect(q.MessageRetentionPeriod).toBeGreaterThan(q.VisibilityTimeout * q.RedrivePolicy.maxReceiveCount); // set aside, not forgotten
@@ -158,10 +159,21 @@ describe("on, with the entry", () => {
     expect(changed.map((id) => before[id].Type)).toEqual(["AWS::IAM::Policy"]);
   });
 
-  test("four alarms, all with an action: set aside, crashed, slow, not read in time", () => {
+  test("a failure caught within a turn is counted from the writer's own lines, and a mailbox that is silent is not", () => {
+    const filters = Object.keys(resources).filter((id) => resources[id].Type === "AWS::Logs::MetricFilter" && !before[id]);
+    expect(filters).toHaveLength(1);
+    expect(resources[filters[0]!].Properties).toEqual({
+      LogGroupName: { Ref: resources[writer()].Properties.LoggingConfig.LogGroup.Ref },
+      FilterPattern: REPLIES_FAILED_PATTERN,
+      MetricTransformations: [{ MetricNamespace: "Dilaya/Mail", MetricName: "RepliesFailed", MetricValue: "1", DefaultValue: 0 }],
+    });
+    expect(REPLIES_FAILED_PATTERN).toBe('{ ($.type = "automation_reply" && $.outcome = "error*") || $.type = "automation_reply_charge_failed" || $.type = "ai_spend_failed" || $.type = "ai_dayspend_failed" || $.type = "mail_ai_spend_failed" || $.type = "credits_gate_unreadable" }');
+  });
+
+  test("five alarms, all with an action: failed on our side, set aside, crashed, slow, not read in time", () => {
     const added = Object.keys(resources).filter((id) => id.startsWith("Replies") && resources[id].Type === "AWS::CloudWatch::Alarm").map((id) => resources[id].Properties);
-    expect(added.map((a) => `${a.Namespace} ${a.MetricName} >= ${a.Threshold}`).sort()).toEqual([
-      "AWS/Lambda Duration >= 192000", "AWS/Lambda Errors >= 1", "AWS/SQS ApproximateAgeOfOldestMessage >= 600", "AWS/SQS ApproximateNumberOfMessagesVisible >= 1",
+    expect(added.map((a) => `${a.Namespace} ${a.MetricName} >= ${a.Threshold} x${a.EvaluationPeriods}`).sort()).toEqual([
+      "AWS/Lambda Duration >= 216000 x3", "AWS/Lambda Errors >= 1 x1", "AWS/SQS ApproximateAgeOfOldestMessage >= 600 x1", "AWS/SQS ApproximateNumberOfMessagesVisible >= 1 x1", "Dilaya/Mail RepliesFailed >= 1 x1",
     ]);
     for (const a of added) expect([a.AlarmActions?.length, a.OKActions?.length, a.TreatMissingData, a.ComparisonOperator]).toEqual([1, 1, "notBreaching", "GreaterThanOrEqualToThreshold"]);
     const on = (metric: string) => added.find((a) => a.MetricName === metric)!.Dimensions[0].Value["Fn::GetAtt"];

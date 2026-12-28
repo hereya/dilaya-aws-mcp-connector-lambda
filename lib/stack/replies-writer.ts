@@ -1,5 +1,4 @@
 import * as cdk from "aws-cdk-lib/core";
-import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as logs from "aws-cdk-lib/aws-logs";
@@ -7,6 +6,7 @@ import * as sqs from "aws-cdk-lib/aws-sqs";
 import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import * as fs from "fs";
 import * as path from "path";
+import { createRepliesAlarms } from "./replies-writer-alarms";
 import type { ChangeQueue } from "./automations-queue";
 import type { StackContext } from "./context";
 import { grantRepliesWriter } from "./replies-writer-rights";
@@ -45,8 +45,8 @@ export const REPLIES_RETENTION = cdk.Duration.minutes(20);
 export const REPLIES_MEMORY_MB = 512;
 /** The least SQS accepts. */
 export const REPLIES_CONCURRENCY = 2;
-export const REPLIES_AGE_ALARM = cdk.Duration.minutes(10);
-const SLOW_FRACTION = 0.8;
+/** Short on purpose: nobody empties this queue, and while a turn sits in it the alarm stays lit and says nothing of the next incident. A turn is an id, the tick asks again. */
+export const REPLIES_DLQ_RETENTION = cdk.Duration.days(1);
 
 /** Always within SQS's 80 characters: the mail Lambda's name (./mail-lambda.ts) already refuses a stack name over 56. */
 export const repliesQueueName = (stackName: string): string => `${stackName}-mail-replies.fifo`;
@@ -68,7 +68,7 @@ export function createRepliesWriter(stack: cdk.Stack, ctx: StackContext, changes
     return;
   }
   const common: sqs.QueueProps = { fifo: true, contentBasedDeduplication: false, encryption: sqs.QueueEncryption.SQS_MANAGED, enforceSSL: true };
-  const dlq = new sqs.Queue(stack, "RepliesDlq", { ...common, queueName: repliesDlqName(stack.stackName), retentionPeriod: cdk.Duration.days(14) });
+  const dlq = new sqs.Queue(stack, "RepliesDlq", { ...common, queueName: repliesDlqName(stack.stackName), retentionPeriod: REPLIES_DLQ_RETENTION });
   const queue = new sqs.Queue(stack, "RepliesQueue", {
     ...common,
     queueName: repliesQueueName(stack.stackName), // fixed: the connector derives it
@@ -93,30 +93,6 @@ export function createRepliesWriter(stack: cdk.Stack, ctx: StackContext, changes
   writer.addEventSource(new SqsEventSource(queue, { batchSize: 1, maxConcurrency: REPLIES_CONCURRENCY, reportBatchItemFailures: true }));
   ctx.fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["sqs:SendMessage"], resources: [queue.queueArn] }));
   grantRepliesWriter(stack, ctx, writer, changes);
-  createAlarms(stack, ctx, writer, queue, dlq);
+  createRepliesAlarms(stack, ctx, { writer, queue, dlq, logGroup, timeout: REPLIES_TIMEOUT, maxReceives: REPLIES_MAX_RECEIVES });
   new cdk.CfnOutput(stack, "RepliesWriterName", { value: writer.functionName });
-}
-
-function createAlarms(stack: cdk.Stack, ctx: StackContext, writer: lambda.Function, queue: sqs.Queue, dlq: sqs.Queue): void {
-  const period = cdk.Duration.minutes(5);
-  const alarm = (id: string, metric: cloudwatch.Metric, threshold: number, alarmDescription: string) =>
-    ctx.alertOn(
-      new cloudwatch.Alarm(stack, id, {
-        metric,
-        threshold,
-        alarmDescription,
-        evaluationPeriods: 1,
-        comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
-        treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
-      })
-    );
-  const slowMs = REPLIES_TIMEOUT.toMilliseconds() * SLOW_FRACTION;
-  alarm("RepliesDlqAlarm", dlq.metricApproximateNumberOfMessagesVisible({ period, statistic: "Maximum" }), 1,
-    `Dilaya mail replies: an organization's turn failed ${REPLIES_MAX_RECEIVES} times and was set aside. The tick asks again every 5 min, so its replies wait, they are not lost.`);
-  alarm("RepliesWriterErrorsAlarm", writer.metricErrors({ period, statistic: "Sum" }), 1,
-    "Dilaya mail replies: the writer crashed or timed out in the last 5 min (a turn it reports as failed is not an error: the set-aside alarm says that one).");
-  alarm("RepliesWriterSlowAlarm", writer.metricDuration({ period, statistic: "Maximum" }), slowMs,
-    `Dilaya mail replies: one turn took >= ${slowMs / 1000} s, close to the ${REPLIES_TIMEOUT.toSeconds()} s timeout.`);
-  alarm("RepliesQueueAgeAlarm", queue.metricApproximateAgeOfOldestMessage({ period, statistic: "Maximum" }), REPLIES_AGE_ALARM.toSeconds(),
-    `Dilaya mail replies: an organization has waited ${REPLIES_AGE_ALARM.toMinutes()} min for its turn: nobody reads the queue, or there is more to write than the writer can.`);
 }
