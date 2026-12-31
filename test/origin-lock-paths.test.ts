@@ -50,3 +50,6 @@ describe("SITE_OR_AUTH_RE (origin lock scope)", () => {
     expect(SITE_OR_AUTH_RE.test(p)).toBe(false);
   });
 });
+
+// A module of its own: its names never meet those of another test file.
+export {};

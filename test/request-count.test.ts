@@ -158,3 +158,6 @@ describe("frontend authorizer request counting — origin lock", () => {
     delete process.env.appContentOriginSecret;
   });
 });
+
+// A module of its own: its names never meet those of another test file.
+export {};

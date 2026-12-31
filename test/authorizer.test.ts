@@ -112,3 +112,6 @@ describe("garbage input is denied, never thrown", () => {
     expect(authorizeClaims(payload, mtEnv).isAuthorized).toBe(false);
   });
 });
+
+// A module of its own: its names never meet those of another test file.
+export {};

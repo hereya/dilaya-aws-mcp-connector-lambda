@@ -57,3 +57,6 @@ describe("connector alarm → SNS → Telegram relay", () => {
     });
   });
 });
+
+// A module of its own: its names never meet those of another test file.
+export {};

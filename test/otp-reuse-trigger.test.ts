@@ -107,3 +107,6 @@ describe("create-auth-challenge reuses a code still in force", () => {
     expect(await challenge()).toBe("424242");
   });
 });
+
+// A module of its own: its names never meet those of another test file.
+export {};

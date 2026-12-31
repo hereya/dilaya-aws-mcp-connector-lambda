@@ -84,3 +84,6 @@ describe("front door — an app slower than the deadline", () => {
     expect(ms).toBeLessThanOrEqual(29_000);
   });
 });
+
+// A module of its own: its names never meet those of another test file.
+export {};
