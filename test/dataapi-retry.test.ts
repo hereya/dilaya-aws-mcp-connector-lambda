@@ -110,3 +110,6 @@ for (const [name, mod] of [
     });
   });
 }
+
+// A module of its own: its names never meet those of another test file.
+export {};

@@ -67,3 +67,6 @@ describe("safeReturnUrl — same-origin absolute URLs (new)", () => {
     expect(safeReturnUrl("https://app.dilaya.eu/x", ORG, APP, null)).toBe(SITE);
   });
 });
+
+// A module of its own: its names never meet those of another test file.
+export {};

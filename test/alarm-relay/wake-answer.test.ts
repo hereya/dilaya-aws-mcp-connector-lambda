@@ -90,3 +90,6 @@ describe("alarm-relay wake: reading the connector's answer", () => {
     expect(logs.error.join(" ")).toContain("agent wake failed");
   });
 });
+
+// A module of its own: its names never meet those of another test file.
+export {};

@@ -133,3 +133,6 @@ describe("alarm-relay handler: Telegram is optional, the wake is not", () => {
     expect(calls.fetch).toBe(0);
   });
 });
+
+// A module of its own: its names never meet those of another test file.
+export {};

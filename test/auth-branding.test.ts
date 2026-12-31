@@ -164,3 +164,6 @@ describe("accent color on every page", () => {
     expect(html).not.toContain("--accent:#");
   });
 });
+
+// A module of its own: its names never meet those of another test file.
+export {};
